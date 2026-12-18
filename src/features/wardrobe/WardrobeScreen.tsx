@@ -4,6 +4,8 @@ import { CATEGORY_LABELS, type ClothingItem, type ItemId } from '../../core/mode
 import { AddItemSheet } from './AddItemSheet';
 import { ItemDetailSheet } from './ItemDetailSheet';
 import { ItemThumbnail } from './ItemThumbnail';
+import { WardrobeFilters } from './WardrobeFilters';
+import { EMPTY_FILTER, filterItems, isFilterActive } from '../../core/services/wardrobeFilter';
 import { useWardrobeItems } from './hooks';
 import styles from './Wardrobe.module.css';
 
@@ -11,6 +13,8 @@ export function WardrobeScreen() {
   const items = useWardrobeItems();
   const [isAdding, setIsAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
+  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const visible = items.status === 'ready' ? filterItems(items.data, filter) : [];
 
   const selectedItem =
     items.status === 'ready' && selectedId ? items.data.find((item) => item.id === selectedId) : undefined;
@@ -45,8 +49,21 @@ export function WardrobeScreen() {
       {items.status === 'ready' && items.data.length === 0 && <EmptyState onAdd={() => setIsAdding(true)} />}
 
       {items.status === 'ready' && items.data.length > 0 && (
-        <ul className={styles.grid}>
-          {items.data.map((item) => (
+        <WardrobeFilters items={items.data} filter={filter} onChange={setFilter} />
+      )}
+
+      {items.status === 'ready' && items.data.length > 0 && visible.length === 0 && (
+        <div className={styles.message}>
+          <p>No pieces match these filters.</p>
+          <Button variant="secondary" onClick={() => setFilter(EMPTY_FILTER)}>
+            Clear filters
+          </Button>
+        </div>
+      )}
+
+      {visible.length > 0 && (
+        <ul className={styles.grid} aria-label={isFilterActive(filter) ? `${visible.length} matching pieces` : 'All pieces'}>
+          {visible.map((item) => (
             <li key={item.id}>
               <ItemTile item={item} onOpen={() => setSelectedId(item.id)} />
             </li>

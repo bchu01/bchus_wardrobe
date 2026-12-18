@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-18
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 in progress — first vertical slice (add photo → IndexedDB → wardrobe grid) works and is verified in a browser.
+Project status: Phase 1 in progress — add/view/delete items and search/filter work. Working in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -22,19 +22,22 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - `src/app/` — `App`, `AppShell` (bottom tab bar, only shown once >1 destination exists), `destinations.ts`, `RepositoryContext`, `UpdatePrompt` (asks before activating new SW).
   - `src/components/` — `Button`, `Sheet` (native `<dialog>`), `SingleChoiceChips`/`MultiChoiceChips`, `BlobImage` (creates + revokes object URLs).
   - `src/features/wardrobe/` — `WardrobeScreen` (grid, empty/error states), `AddItemSheet` (Take photo / Choose from library, category required, layer, colors, seasons, style, tags, notes), `ItemDetailSheet` (full photo, attributes, delete with confirm), `hooks.ts`.
-  - `tests/` — `clothing.test.ts`, `wardrobeRepository.test.ts` (fake-indexeddb).
+  - `src/core/services/wardrobeFilter.ts` — pure `filterItems` (OR within a facet, AND across facets; multi-word text search), `collectFacets`, `countByCategory`.
+  - `src/features/wardrobe/WardrobeFilters.tsx` — search field, scrollable category row with counts, Filters sheet (colors/seasons/styles actually used).
+  - `tests/` — `clothing.test.ts`, `wardrobeRepository.test.ts` (fake-indexeddb), `wardrobeFilter.test.ts`, shared `fixtures.ts`.
 
 ## What is actually working (verified)
 In the in-app browser against the production build (`npm run preview`, 375×812 mobile viewport):
 - Empty state → Add clothing → synthetic test image injected into the library input → preview → category/name/color → Save → item appears in grid.
 - Reload → item still present (IndexedDB persistence).
 - Tap item → detail sheet with full image and attributes → Delete → item **and** image removed from IndexedDB, empty state returns.
+- Search "blue" + Tops → only the matching shirt; adding a Winter refinement with no matches → "No pieces match" + Clear filters works.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, 2026-12-18)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 2 files, 15 tests passed.
+- `npm test` → 3 files, 23 tests passed.
 - `npm run build` → success; PWA precache 17 entries (~384 KiB).
 - Airplane-mode/offline launch: **not tested**.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -43,13 +46,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - Camera (`capture="environment"`) and real photo import not tested on an iPhone; only a synthetic JPEG was used.
 - Original photos are stored as-is (may be large, several MB each). Consider a capped "display" size later if storage becomes a concern.
 - Thumbnail generation runs on the main thread (decode is async via `createImageBitmap`). Move to a Worker/OffscreenCanvas if imports feel slow.
-- No editing of items yet; no search/filter; no crop.
+- No editing of items yet; no crop. Tag-only filter chips not added (tags are covered by text search).
 - No backup/export yet — users can lose data if site data is cleared. Needed before real use.
 - No hosting/deploy set up yet.
-- Work is committed and merged into `main` (not pushed to `origin`). `.DS_Store` is gitignored.
+- Each sprint is committed on `main` and pushed to `origin`. `.DS_Store` is gitignored.
 
 ## Single best next task
-**Wardrobe browsing and editing:** add search + filters (category chips, color, season, style, tag) to `WardrobeScreen`, and an Edit flow for items (reuse the `AddItemSheet` form — extract a shared `ItemForm` component; add `updateItem(id, draft)` and `replaceImage(id, image)` to `WardrobeRepository` with tests). Keep filtering logic as a pure function in `src/core/` with unit tests. After that: Outfits feature (which brings the second tab into `DESTINATIONS`).
+**Edit items:** extract a shared `ItemForm` from `AddItemSheet`; add an Edit button in `ItemDetailSheet`; add `updateItem(id, draft)` and `replaceImage(id, image)` (atomic, deletes the old image) to `WardrobeRepository` with tests. After that: Outfits (model/storage, then UI + second tab), then backup export/restore.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).
