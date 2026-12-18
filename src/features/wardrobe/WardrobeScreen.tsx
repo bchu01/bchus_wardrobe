@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { CATEGORY_LABELS, type ClothingItem, type ItemId } from '../../core/models/clothing';
-import { AddItemSheet } from './AddItemSheet';
+import { ItemFormSheet } from './ItemFormSheet';
 import { ItemDetailSheet } from './ItemDetailSheet';
 import { ItemThumbnail } from './ItemThumbnail';
 import { WardrobeFilters } from './WardrobeFilters';
@@ -13,6 +13,7 @@ export function WardrobeScreen() {
   const items = useWardrobeItems();
   const [isAdding, setIsAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [filter, setFilter] = useState(EMPTY_FILTER);
   const visible = items.status === 'ready' ? filterItems(items.data, filter) : [];
 
@@ -71,8 +72,11 @@ export function WardrobeScreen() {
         </ul>
       )}
 
-      {isAdding && <AddItemSheet onClose={() => setIsAdding(false)} />}
-      {selectedItem && <ItemDetailSheet item={selectedItem} onClose={() => setSelectedId(null)} />}
+      {isAdding && <ItemFormSheet onClose={() => setIsAdding(false)} />}
+      {selectedItem && (
+        <ItemDetailSheet item={selectedItem} onEdit={() => setIsEditing(true)} onClose={() => setSelectedId(null)} />
+      )}
+      {selectedItem && isEditing && <ItemFormSheet item={selectedItem} onClose={() => setIsEditing(false)} />}
     </section>
   );
 }

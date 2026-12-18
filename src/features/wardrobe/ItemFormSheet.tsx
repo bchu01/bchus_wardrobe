@@ -1,0 +1,284 @@
+import { useId, useState, type ChangeEvent } from 'react';
+import { useWardrobeRepository } from '../../app/RepositoryContext';
+import { BlobImage } from '../../components/BlobImage';
+import { Button } from '../../components/Button';
+import { MultiChoiceChips, SingleChoiceChips, toOptions } from '../../components/ChipGroup';
+import { Sheet } from '../../components/Sheet';
+import {
+  CATEGORIES,
+  CATEGORY_LABELS,
+  LAYERS,
+  LAYER_LABELS,
+  SEASONS,
+  SUGGESTED_COLORS,
+  SUGGESTED_STYLES,
+  parseTags,
+  type Category,
+  type ClothingItem,
+  type ImageId,
+  type Layer,
+  type Season,
+} from '../../core/models/clothing';
+import { ImageImportError, processImportedImage } from '../../core/services/imageProcessing';
+import { requestPersistentStorage } from '../../core/services/persistentStorage';
+import { ItemNotFoundError, type ProcessedImage } from '../../core/storage/wardrobeRepository';
+import { ItemThumbnail } from './ItemThumbnail';
+import styles from './Wardrobe.module.css';
+
+type PhotoState =
+  | { status: 'empty' }
+  | { status: 'existing'; imageId: ImageId }
+  | { status: 'processing' }
+  | { status: 'ready'; image: ProcessedImage }
+  | { status: 'error'; message: string; previous: PhotoState };
+
+interface FormValues {
+  name: string;
+  category: Category | null;
+  layer: Layer | null;
+  colors: string[];
+  seasons: Season[];
+  styles: string[];
+  tags: string;
+  notes: string;
+}
+
+const EMPTY_VALUES: FormValues = {
+  name: '',
+  category: null,
+  layer: null,
+  colors: [],
+  seasons: [],
+  styles: [],
+  tags: '',
+  notes: '',
+};
+
+function valuesFromItem(item: ClothingItem): FormValues {
+  return { ...item, tags: item.tags.join(', ') };
+}
+
+/** Suggested values plus any custom values already on the item, so nothing disappears when editing. */
+function withExisting(suggested: readonly string[], current: readonly string[]): string[] {
+  return [...suggested, ...current.filter((v) => !suggested.includes(v))];
+}
+
+interface ItemFormSheetProps {
+  /** Omit to add a new item; pass an item to edit it. */
+  item?: ClothingItem;
+  onClose: () => void;
+}
+
+/** Add or edit a clothing item. */
+export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
+  const repository = useWardrobeRepository();
+  const isEdit = item !== undefined;
+
+  const [photo, setPhoto] = useState<PhotoState>(item ? { status: 'existing', imageId: item.imageId } : { status: 'empty' });
+  const [values, setValues] = useState<FormValues>(item ? valuesFromItem(item) : EMPTY_VALUES);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const update = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    setDirty(true);
+  };
+
+  const hasPhoto = photo.status === 'ready' || photo.status === 'existing';
+  const canSave = hasPhoto && values.category !== null && !saving && (!isEdit || dirty);
+
+  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // allow picking the same file again
+    if (!file) return; // user cancelled the picker
+    const previous = photo;
+    setPhoto({ status: 'processing' });
+    try {
+      setPhoto({ status: 'ready', image: await processImportedImage(file) });
+      setDirty(true);
+    } catch (error) {
+      console.error('Photo import failed', error);
+      const message = error instanceof ImageImportError ? error.message : 'Something went wrong reading that photo.';
+      setPhoto({ status: 'error', message, previous });
+    }
+  };
+
+  const requestClose = () => {
+    if (saving) return;
+    if (dirty && !window.confirm(isEdit ? 'Discard your changes?' : 'Discard this item?')) return;
+    onClose();
+  };
+
+  const save = async () => {
+    if (!hasPhoto || values.category === null) return;
+    const draft = { ...values, category: values.category, tags: parseTags(values.tags) };
+    setSaving(true);
+    setSaveError(null);
+    try {
+      if (item) {
+        await repository.updateItem(item.id, draft, photo.status === 'ready' ? photo.image : undefined);
+      } else if (photo.status === 'ready') {
+        await repository.addItem(draft, photo.image);
+        // Best effort: ask the browser not to evict our data. Failure here doesn't affect the save.
+        requestPersistentStorage().catch((error: unknown) => console.warn('persist() failed', error));
+      }
+      onClose();
+    } catch (error) {
+      console.error('Saving item failed', error);
+      setSaveError(describeSaveError(error));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet
+      title={isEdit ? 'Edit item' : 'Add clothing'}
+      onRequestClose={requestClose}
+      headerAction={
+        <Button onClick={() => void save()} disabled={!canSave}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
+      }
+    >
+      <div className={styles.form}>
+        <PhotoPicker photo={photo} alt={values.name || 'Clothing photo'} onFile={handleFile} />
+
+        <SingleChoiceChips
+          legend="Category (required)"
+          options={toOptions(CATEGORIES, CATEGORY_LABELS)}
+          value={values.category}
+          onChange={(v) => update('category', v)}
+        />
+
+        <label className={styles.field}>
+          <span className={styles.label}>Name</span>
+          <input
+            className={styles.input}
+            value={values.name}
+            onChange={(e) => update('name', e.target.value)}
+            placeholder="e.g. White linen shirt"
+            autoComplete="off"
+            enterKeyHint="done"
+          />
+        </label>
+
+        <SingleChoiceChips
+          legend="Layer"
+          allowNone
+          options={toOptions(LAYERS, LAYER_LABELS)}
+          value={values.layer}
+          onChange={(v) => update('layer', v)}
+        />
+        <MultiChoiceChips
+          legend="Colors"
+          options={toOptions(withExisting(SUGGESTED_COLORS, values.colors))}
+          value={values.colors}
+          onChange={(v) => update('colors', v)}
+        />
+        <MultiChoiceChips
+          legend="Seasons"
+          options={toOptions(SEASONS)}
+          value={values.seasons}
+          onChange={(v) => update('seasons', v)}
+        />
+        <MultiChoiceChips
+          legend="Style"
+          options={toOptions(withExisting(SUGGESTED_STYLES, values.styles))}
+          value={values.styles}
+          onChange={(v) => update('styles', v)}
+        />
+
+        <label className={styles.field}>
+          <span className={styles.label}>Tags</span>
+          <input
+            className={styles.input}
+            value={values.tags}
+            onChange={(e) => update('tags', e.target.value)}
+            placeholder="Separate with commas, e.g. linen, work"
+            autoComplete="off"
+            autoCapitalize="none"
+          />
+        </label>
+
+        <label className={styles.field}>
+          <span className={styles.label}>Notes</span>
+          <textarea
+            className={styles.input}
+            rows={3}
+            value={values.notes}
+            onChange={(e) => update('notes', e.target.value)}
+          />
+        </label>
+
+        {saveError && (
+          <p className={styles.error} role="alert">
+            {saveError}
+          </p>
+        )}
+        {hasPhoto && values.category === null && <p className={styles.hint}>Choose a category to save.</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+function describeSaveError(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+    return 'This device is out of storage space for the app. Free up space and try again.';
+  }
+  if (error instanceof ItemNotFoundError) return 'This item was deleted, so the changes could not be saved.';
+  return 'The item could not be saved. Please try again.';
+}
+
+interface PhotoPickerProps {
+  photo: PhotoState;
+  alt: string;
+  onFile: (e: ChangeEvent<HTMLInputElement>) => void;
+}
+
+function PhotoPicker({ photo, alt, onFile }: PhotoPickerProps) {
+  const cameraId = useId();
+  const libraryId = useId();
+  // After a failed import, keep showing whatever photo was there before.
+  const shown = photo.status === 'error' ? photo.previous : photo;
+  const hasPhoto = shown.status === 'ready' || shown.status === 'existing';
+
+  return (
+    <div className={styles.photoPicker}>
+      <div className={styles.photoFrame}>
+        {shown.status === 'ready' && (
+          <BlobImage blob={shown.image.thumbnail} alt={alt} className={styles.photoPreview} />
+        )}
+        {shown.status === 'existing' && <ItemThumbnail imageId={shown.imageId} alt={alt} />}
+        {(shown.status === 'empty' || shown.status === 'processing') && (
+          <span className={styles.photoPlaceholder}>
+            {shown.status === 'processing' ? 'Preparing photo…' : 'No photo yet'}
+          </span>
+        )}
+      </div>
+      {photo.status === 'error' && (
+        <p className={styles.error} role="alert">
+          {photo.message}
+        </p>
+      )}
+      <div className={styles.photoActions}>
+        {/* Labels styled as buttons trigger the native pickers; no JS click() needed (works in iOS standalone). */}
+        <label htmlFor={cameraId} className={styles.fileButton}>
+          {hasPhoto ? 'Retake' : 'Take photo'}
+        </label>
+        <input
+          id={cameraId}
+          className="visually-hidden"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={onFile}
+        />
+        <label htmlFor={libraryId} className={styles.fileButton}>
+          {hasPhoto ? 'Choose another' : 'Choose from library'}
+        </label>
+        <input id={libraryId} className="visually-hidden" type="file" accept="image/*" onChange={onFile} />
+      </div>
+    </div>
+  );
+}

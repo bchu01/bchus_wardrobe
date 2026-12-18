@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ClothingItem, ClothingItemDraft } from '../src/core/models/clothing';
 import { WardrobeDatabase } from '../src/core/storage/database';
-import { DexieWardrobeRepository, type ProcessedImage } from '../src/core/storage/wardrobeRepository';
+import { DexieWardrobeRepository, ItemNotFoundError, type ProcessedImage } from '../src/core/storage/wardrobeRepository';
 
 const openDatabases: WardrobeDatabase[] = [];
 let dbCounter = 0;
@@ -84,6 +84,38 @@ describe('DexieWardrobeRepository', () => {
 
     expect(await repository.getItem(saved.id)).toBeUndefined();
     expect(await repository.getImage(saved.imageId)).toBeUndefined();
+  });
+
+  it('updates metadata, keeps createdAt and bumps updatedAt', async () => {
+    let t = Date.parse('2026-01-01T00:00:00Z');
+    const { repository } = openRepository(freshDatabaseName(), () => new Date((t += 1000)));
+    const saved = await repository.addItem(draft(), image());
+
+    const updated = await repository.updateItem(saved.id, draft({ name: ' Grey tee ', colors: ['grey'] }));
+
+    expect(updated).toMatchObject({ id: saved.id, name: 'Grey tee', colors: ['grey'], imageId: saved.imageId });
+    expect(updated.createdAt).toBe(saved.createdAt);
+    expect(updated.updatedAt > saved.updatedAt).toBe(true);
+    expect(await repository.getItem(saved.id)).toEqual(updated);
+  });
+
+  it('replaces the photo and removes the old image', async () => {
+    const { db, repository } = openRepository(freshDatabaseName());
+    const saved = await repository.addItem(draft(), image());
+    const replacement = { ...image(), width: 100, height: 200 };
+
+    const updated = await repository.updateItem(saved.id, draft(), replacement);
+
+    expect(updated.imageId).not.toBe(saved.imageId);
+    expect(await repository.getImage(saved.imageId)).toBeUndefined();
+    expect((await repository.getImage(updated.imageId))?.width).toBe(100);
+    expect(await db.images.count()).toBe(1);
+  });
+
+  it('rejects updates to a missing item without writing anything', async () => {
+    const { db, repository } = openRepository(freshDatabaseName());
+    await expect(repository.updateItem('missing', draft(), image())).rejects.toBeInstanceOf(ItemNotFoundError);
+    expect(await db.images.count()).toBe(0);
   });
 
   it('treats deleting a missing item as a no-op', async () => {

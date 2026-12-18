@@ -6,7 +6,13 @@ import { CATEGORY_LABELS, LAYER_LABELS, type ClothingItem } from '../../core/mod
 import { ItemThumbnail } from './ItemThumbnail';
 import styles from './Wardrobe.module.css';
 
-export function ItemDetailSheet({ item, onClose }: { item: ClothingItem; onClose: () => void }) {
+interface ItemDetailSheetProps {
+  item: ClothingItem;
+  onEdit: () => void;
+  onClose: () => void;
+}
+
+export function ItemDetailSheet({ item, onEdit, onClose }: ItemDetailSheetProps) {
   const repository = useWardrobeRepository();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +42,16 @@ export function ItemDetailSheet({ item, onClose }: { item: ClothingItem; onClose
   ];
 
   return (
-    <Sheet title={item.name} onRequestClose={onClose} closeLabel="Done">
+    <Sheet
+      title={item.name}
+      onRequestClose={onClose}
+      closeLabel="Done"
+      headerAction={
+        <Button variant="ghost" onClick={onEdit}>
+          Edit
+        </Button>
+      }
+    >
       <div className={styles.detail}>
         <div className={styles.detailMedia}>
           <ItemThumbnail imageId={item.imageId} alt={item.name} variant="original" />

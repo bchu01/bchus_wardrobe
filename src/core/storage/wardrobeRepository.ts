@@ -23,9 +23,18 @@ export interface WardrobeRepository {
   getItem(id: ItemId): Promise<ClothingItem | undefined>;
   getImage(id: ImageId): Promise<StoredImage | undefined>;
   addItem(draft: ClothingItemDraft, image: ProcessedImage): Promise<ClothingItem>;
+  /** Updates an item's metadata and, optionally, replaces its photo (the old image is deleted). */
+  updateItem(id: ItemId, draft: ClothingItemDraft, newImage?: ProcessedImage): Promise<ClothingItem>;
   deleteItem(id: ItemId): Promise<void>;
   /** Emits the full item list (newest first) now and whenever it changes. */
   observeItems(onChange: (items: ClothingItem[]) => void, onError: (error: unknown) => void): Subscription;
+}
+
+export class ItemNotFoundError extends Error {
+  constructor(id: ItemId) {
+    super(`Clothing item ${id} no longer exists.`);
+    this.name = 'ItemNotFoundError';
+  }
 }
 
 export class DexieWardrobeRepository implements WardrobeRepository {
@@ -73,6 +82,30 @@ export class DexieWardrobeRepository implements WardrobeRepository {
       await this.db.items.add(item);
     });
     return item;
+  }
+
+  async updateItem(id: ItemId, draft: ClothingItemDraft, newImage?: ProcessedImage): Promise<ClothingItem> {
+    const timestamp = this.now().toISOString();
+    return this.db.transaction('rw', this.db.items, this.db.images, async () => {
+      const existing = await this.db.items.get(id);
+      if (!existing) throw new ItemNotFoundError(id);
+
+      let imageId = existing.imageId;
+      if (newImage) {
+        imageId = createId();
+        await this.db.images.add({ id: imageId, ...newImage, createdAt: timestamp });
+        await this.db.images.delete(existing.imageId);
+      }
+
+      const updated: ClothingItem = {
+        ...existing,
+        ...normalizeDraft(draft),
+        imageId,
+        updatedAt: timestamp,
+      };
+      await this.db.items.put(updated);
+      return updated;
+    });
   }
 
   async deleteItem(id: ItemId): Promise<void> {

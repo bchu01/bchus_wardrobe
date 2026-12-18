@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-18
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 in progress — add/view/delete items and search/filter work. Working in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 in progress — wardrobe inventory complete (add/view/edit/replace photo/delete, search/filter). Working in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -16,12 +16,12 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
 - Code layout:
   - `src/core/models/clothing.ts` — types, categories/layers/seasons, `parseTags`, `normalizeDraft`.
   - `src/core/storage/database.ts` — Dexie schema **v1** (`items`, `images` tables; metadata separate from blobs).
-  - `src/core/storage/wardrobeRepository.ts` — `WardrobeRepository` interface + `DexieWardrobeRepository` (atomic add/delete of item+image, live `observeItems`).
+  - `src/core/storage/wardrobeRepository.ts` — `WardrobeRepository` interface + `DexieWardrobeRepository` (atomic add/update/delete; `updateItem` can replace the photo and deletes the old image; live `observeItems`).
   - `src/core/services/imageProcessing.ts` — keeps original blob, makes 480px JPEG thumbnail via `createImageBitmap` + canvas.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
   - `src/app/` — `App`, `AppShell` (bottom tab bar, only shown once >1 destination exists), `destinations.ts`, `RepositoryContext`, `UpdatePrompt` (asks before activating new SW).
   - `src/components/` — `Button`, `Sheet` (native `<dialog>`), `SingleChoiceChips`/`MultiChoiceChips`, `BlobImage` (creates + revokes object URLs).
-  - `src/features/wardrobe/` — `WardrobeScreen` (grid, empty/error states), `AddItemSheet` (Take photo / Choose from library, category required, layer, colors, seasons, style, tags, notes), `ItemDetailSheet` (full photo, attributes, delete with confirm), `hooks.ts`.
+  - `src/features/wardrobe/` — `WardrobeScreen` (grid, empty/error states), `ItemFormSheet` (add **and** edit: Take photo / Choose from library, category required, layer, colors, seasons, style, tags, notes; Save disabled until changed in edit mode), `ItemDetailSheet` (full photo, attributes, Edit, delete with confirm), `hooks.ts`.
   - `src/core/services/wardrobeFilter.ts` — pure `filterItems` (OR within a facet, AND across facets; multi-word text search), `collectFacets`, `countByCategory`.
   - `src/features/wardrobe/WardrobeFilters.tsx` — search field, scrollable category row with counts, Filters sheet (colors/seasons/styles actually used).
   - `tests/` — `clothing.test.ts`, `wardrobeRepository.test.ts` (fake-indexeddb), `wardrobeFilter.test.ts`, shared `fixtures.ts`.
@@ -32,12 +32,14 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - Reload → item still present (IndexedDB persistence).
 - Tap item → detail sheet with full image and attributes → Delete → item **and** image removed from IndexedDB, empty state returns.
 - Search "blue" + Tops → only the matching shirt; adding a Winter refinement with no matches → "No pieces match" + Clear filters works.
+- Edit: Detail → Edit → rename + replace photo → Save → detail updates, old image deleted (4 items / 4 images, 0 orphans).
+- After a new build, the "A new version is ready" prompt appeared; Update reloaded into the new version.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, 2026-12-18)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 3 files, 23 tests passed.
+- `npm test` → 3 files, 26 tests passed.
 - `npm run build` → success; PWA precache 17 entries (~384 KiB).
 - Airplane-mode/offline launch: **not tested**.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -46,13 +48,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - Camera (`capture="environment"`) and real photo import not tested on an iPhone; only a synthetic JPEG was used.
 - Original photos are stored as-is (may be large, several MB each). Consider a capped "display" size later if storage becomes a concern.
 - Thumbnail generation runs on the main thread (decode is async via `createImageBitmap`). Move to a Worker/OffscreenCanvas if imports feel slow.
-- No editing of items yet; no crop. Tag-only filter chips not added (tags are covered by text search).
+- No crop/adjust yet. Tag-only filter chips not added (tags are covered by text search).
 - No backup/export yet — users can lose data if site data is cleared. Needed before real use.
 - No hosting/deploy set up yet.
 - Each sprint is committed on `main` and pushed to `origin`. `.DS_Store` is gitignored.
 
 ## Single best next task
-**Edit items:** extract a shared `ItemForm` from `AddItemSheet`; add an Edit button in `ItemDetailSheet`; add `updateItem(id, draft)` and `replaceImage(id, image)` (atomic, deletes the old image) to `WardrobeRepository` with tests. After that: Outfits (model/storage, then UI + second tab), then backup export/restore.
+**Outfits model + storage:** add `src/core/models/outfit.ts` (Outfit: id, name, tags, pieces `{itemId, role/layer}` ordered, timestamps), Dexie schema **v2** adding an `outfits` table (new `version(2)` block, no edits to v1), and an `OutfitRepository` (create/update/duplicate/delete/observe) with tests. Decide what happens to outfits when an item is deleted (proposed: remove that piece from outfits in the same transaction). Then: Outfits UI + second tab, then backup export/restore.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).
