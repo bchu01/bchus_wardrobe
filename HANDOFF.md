@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-18
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore done. Not yet: offline (airplane) test, hosting, iPhone test, crop. Working in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore done. Offline launch verified in a desktop browser. Not yet: hosting, iPhone test, crop. Working in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -42,6 +42,7 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - Real browser DB upgraded v1 → v2 on reload: 4 items intact, empty `outfits` store.
 - Outfits: empty state → Create → picked coat/jeans/tee → grouped Outer/Base/Bottoms → named → Save → detail → Duplicate ("(copy)" name) → Delete → list shows 1 look with collage. No console errors.
 - Backup: Export produced a 26 KB file (4 items, 4 photos, 1 outfit) — captured in-page, not downloaded. Corrupt file → "damaged (item 1 is not valid). Nothing was changed." and counts unchanged. Restoring the export after deleting an item brought back all 4 items.
+- Offline: with the preview server stopped (curl → unreachable), reloading served the app from the service worker; wardrobe and outfits displayed and a new item was added and saved.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, 2026-12-18)
@@ -49,7 +50,7 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - `npm run lint` → pass, no warnings.
 - `npm test` → 6 files, 46 tests passed (incl. v1→v2 migration and backup round-trip/validation).
 - `npm run build` → success; PWA precache 17 entries (~384 KiB).
-- Airplane-mode/offline launch: **not tested**.
+- Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
 
 ## Known issues / unverified assumptions
