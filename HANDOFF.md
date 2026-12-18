@@ -46,7 +46,7 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - No editing of items yet; no search/filter; no crop.
 - No backup/export yet — users can lose data if site data is cleared. Needed before real use.
 - No hosting/deploy set up yet.
-- Work is committed on branch `phase1-wardrobe-inventory` (not merged to `main`, not pushed). `.DS_Store` is gitignored.
+- Work is committed and merged into `main` (not pushed to `origin`). `.DS_Store` is gitignored.
 
 ## Single best next task
 **Wardrobe browsing and editing:** add search + filters (category chips, color, season, style, tag) to `WardrobeScreen`, and an Edit flow for items (reuse the `AddItemSheet` form — extract a shared `ItemForm` component; add `updateItem(id, draft)` and `replaceImage(id, image)` to `WardrobeRepository` with tests). Keep filtering logic as a pure function in `src/core/` with unit tests. After that: Outfits feature (which brings the second tab into `DESTINATIONS`).
