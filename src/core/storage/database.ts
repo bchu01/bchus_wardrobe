@@ -1,5 +1,6 @@
 import { Dexie, type EntityTable } from 'dexie';
 import type { ClothingItem, StoredImage } from '../models/clothing';
+import type { Outfit } from '../models/outfit';
 
 /**
  * IndexedDB schema. Every schema change MUST add a new `this.version(n)` block
@@ -11,6 +12,7 @@ export const DATABASE_NAME = 'wardrobe';
 export class WardrobeDatabase extends Dexie {
   items!: EntityTable<ClothingItem, 'id'>;
   images!: EntityTable<StoredImage, 'id'>;
+  outfits!: EntityTable<Outfit, 'id'>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -20,6 +22,11 @@ export class WardrobeDatabase extends Dexie {
     this.version(1).stores({
       items: 'id, category, createdAt, updatedAt, *tags',
       images: 'id',
+    });
+
+    // v2 — outfits. `*itemIds` lets us find outfits containing an item (used when an item is deleted).
+    this.version(2).stores({
+      outfits: 'id, createdAt, updatedAt, *itemIds',
     });
   }
 }

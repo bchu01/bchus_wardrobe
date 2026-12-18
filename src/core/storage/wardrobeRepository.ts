@@ -25,6 +25,7 @@ export interface WardrobeRepository {
   addItem(draft: ClothingItemDraft, image: ProcessedImage): Promise<ClothingItem>;
   /** Updates an item's metadata and, optionally, replaces its photo (the old image is deleted). */
   updateItem(id: ItemId, draft: ClothingItemDraft, newImage?: ProcessedImage): Promise<ClothingItem>;
+  /** Deletes the item, its photo, and its place in any outfits. */
   deleteItem(id: ItemId): Promise<void>;
   /** Emits the full item list (newest first) now and whenever it changes. */
   observeItems(onChange: (items: ClothingItem[]) => void, onError: (error: unknown) => void): Subscription;
@@ -109,11 +110,21 @@ export class DexieWardrobeRepository implements WardrobeRepository {
   }
 
   async deleteItem(id: ItemId): Promise<void> {
-    await this.db.transaction('rw', this.db.items, this.db.images, async () => {
+    await this.db.transaction('rw', this.db.items, this.db.images, this.db.outfits, async () => {
       const item = await this.db.items.get(id);
       if (!item) return;
       await this.db.items.delete(id);
       await this.db.images.delete(item.imageId);
+      // Outfits only reference owned items: drop the deleted piece from any outfit that used it.
+      // The outfit itself is kept (possibly empty) so the user decides whether to delete it.
+      const timestamp = this.now().toISOString();
+      await this.db.outfits
+        .where('itemIds')
+        .equals(id)
+        .modify((outfit) => {
+          outfit.itemIds = outfit.itemIds.filter((itemId) => itemId !== id);
+          outfit.updatedAt = timestamp;
+        });
     });
   }
 
