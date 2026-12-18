@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ClothingItemDraft } from '../src/core/models/clothing';
+import {
+  BACKUP_FORMAT,
+  BackupValidationError,
+  backupFileName,
+  createBackup,
+  parseBackup,
+  restoreBackup,
+} from '../src/core/storage/backup';
+import { WardrobeDatabase } from '../src/core/storage/database';
+import { DexieOutfitRepository } from '../src/core/storage/outfitRepository';
+import { DexieWardrobeRepository, type ProcessedImage } from '../src/core/storage/wardrobeRepository';
+import { first } from './fixtures';
+
+const openDatabases: WardrobeDatabase[] = [];
+let counter = 0;
+
+function setup() {
+  counter += 1;
+  const db = new WardrobeDatabase(`backup-test-${counter}`);
+  openDatabases.push(db);
+  return { db, wardrobe: new DexieWardrobeRepository(db), outfits: new DexieOutfitRepository(db) };
+}
+
+afterEach(async () => {
+  await Promise.all(openDatabases.splice(0).map((db) => db.delete()));
+});
+
+// Synthetic bytes, including values > 127 to exercise binary encoding.
+const image = (seed: number): ProcessedImage => ({
+  original: new Blob([new Uint8Array([seed, 200, 255, 0, 17])], { type: 'image/jpeg' }),
+  thumbnail: new Blob([new Uint8Array([seed, 128])], { type: 'image/jpeg' }),
+  width: 400,
+  height: 300,
+});
+
+const draft = (name: string): ClothingItemDraft => ({
+  name,
+  category: 'tops',
+  layer: 'base',
+  colors: ['white'],
+  seasons: ['summer'],
+  styles: [],
+  tags: ['x'],
+  notes: '',
+});
+
+async function seeded() {
+  const ctx = setup();
+  const tee = await ctx.wardrobe.addItem(draft('Tee'), image(1));
+  const shirt = await ctx.wardrobe.addItem(draft('Shirt'), image(2));
+  await ctx.outfits.createOutfit({ name: 'Look', itemIds: [tee.id, shirt.id], tags: [], notes: '' });
+  return { ...ctx, tee, shirt };
+}
+
+describe('backup round trip', () => {
+  it('restores items, photos (byte-exact) and outfits into an empty device', async () => {
+    const source = await seeded();
+    const text = JSON.stringify(await createBackup(source.db));
+
+    const target = setup();
+    const summary = await restoreBackup(target.db, parseBackup(text));
+
+    expect(summary).toMatchObject({ items: 2, outfits: 1 });
+    expect(await target.wardrobe.listItems()).toEqual(await source.wardrobe.listItems());
+    expect(await target.outfits.listOutfits()).toEqual(await source.outfits.listOutfits());
+    const restored = await target.wardrobe.getImage(source.tee.imageId);
+    if (!restored) throw new Error('image not restored');
+    expect(new Uint8Array(await restored.original.arrayBuffer())).toEqual(new Uint8Array([1, 200, 255, 0, 17]));
+    expect(restored.original.type).toBe('image/jpeg');
+  });
+
+  it('replaces existing data rather than merging', async () => {
+    const source = await seeded();
+    const text = JSON.stringify(await createBackup(source.db));
+    const target = setup();
+    await target.wardrobe.addItem(draft('Will be replaced'), image(9));
+
+    await restoreBackup(target.db, parseBackup(text));
+
+    expect((await target.wardrobe.listItems()).map((i) => i.name).sort()).toEqual(['Shirt', 'Tee']);
+    expect(await target.db.images.count()).toBe(2);
+  });
+
+  it('leaves the device untouched when a photo cannot be decoded', async () => {
+    const source = await seeded();
+    const backup = parseBackup(JSON.stringify(await createBackup(source.db)));
+    first(backup.images).original.base64 = '###not-base64###';
+    const target = setup();
+    await target.wardrobe.addItem(draft('Keep me'), image(9));
+
+    await expect(restoreBackup(target.db, backup)).rejects.toBeInstanceOf(BackupValidationError);
+    expect((await target.wardrobe.listItems()).map((i) => i.name)).toEqual(['Keep me']);
+  });
+});
+
+describe('parseBackup validation', () => {
+  async function validBackupObject() {
+    const source = await seeded();
+    return JSON.parse(JSON.stringify(await createBackup(source.db))) as Record<string, unknown> & {
+      items: Record<string, unknown>[];
+      outfits?: Record<string, unknown>[];
+      images: unknown[];
+    };
+  }
+
+  const rejects = (value: unknown, message: RegExp) =>
+    expect(() => parseBackup(typeof value === 'string' ? value : JSON.stringify(value))).toThrow(message);
+
+  it('rejects non-JSON and foreign JSON', () => {
+    rejects('not json', /not valid JSON/);
+    rejects({ hello: 'world' }, /not a wardrobe backup/);
+  });
+
+  it('rejects newer versions with a helpful message', () => {
+    rejects({ format: BACKUP_FORMAT, version: 99 }, /newer version/);
+  });
+
+  it('rejects damaged records and broken references', async () => {
+    const badCategory = await validBackupObject();
+    first(badCategory.items).category = 'hats';
+    rejects(badCategory, /item 1 is not valid/);
+
+    const missingPhoto = await validBackupObject();
+    missingPhoto.images = [];
+    rejects(missingPhoto, /photo for .* is missing/);
+
+    const danglingOutfit = await validBackupObject();
+    first(danglingOutfit.outfits ?? []).itemIds = ['ghost'];
+    rejects(danglingOutfit, /refers to clothing that is missing/);
+
+    const truncated = await validBackupObject();
+    delete truncated.outfits;
+    rejects(truncated, /incomplete/);
+  });
+});
+
+describe('backupFileName', () => {
+  it('is dated', () => {
+    expect(backupFileName(new Date('2026-12-18T10:00:00Z'))).toBe('wardrobe-backup-2026-12-18.json');
+  });
+});

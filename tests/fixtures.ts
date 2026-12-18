@@ -21,3 +21,10 @@ export function makeItem(overrides: Partial<ClothingItem> = {}): ClothingItem {
     ...overrides,
   };
 }
+
+/** First element of an array, failing the test clearly if it is empty. */
+export function first<T>(values: readonly T[]): T {
+  const value = values[0];
+  if (value === undefined) throw new Error('Expected a non-empty array');
+  return value;
+}

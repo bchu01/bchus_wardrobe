@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { CATEGORY_LABELS, type ClothingItem, type ItemId } from '../../core/models/clothing';
+import { BackupSheet } from '../backup/BackupSheet';
 import { ItemFormSheet } from './ItemFormSheet';
 import { ItemDetailSheet } from './ItemDetailSheet';
 import { ItemThumbnail } from './ItemThumbnail';
@@ -14,6 +15,7 @@ export function WardrobeScreen() {
   const [isAdding, setIsAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [showBackup, setShowBackup] = useState(false);
   const [filter, setFilter] = useState(EMPTY_FILTER);
   const visible = items.status === 'ready' ? filterItems(items.data, filter) : [];
 
@@ -33,7 +35,14 @@ export function WardrobeScreen() {
             </p>
           )}
         </div>
-        {items.status === 'ready' && items.data.length > 0 && <Button onClick={() => setIsAdding(true)}>Add</Button>}
+        <div className={styles.headerActions}>
+          {items.status === 'ready' && (
+            <Button variant="ghost" onClick={() => setShowBackup(true)}>
+              Backup
+            </Button>
+          )}
+          {items.status === 'ready' && items.data.length > 0 && <Button onClick={() => setIsAdding(true)}>Add</Button>}
+        </div>
       </header>
 
       {items.status === 'loading' && <p className={styles.message}>Loading your wardrobe…</p>}
@@ -72,6 +81,7 @@ export function WardrobeScreen() {
         </ul>
       )}
 
+      {showBackup && <BackupSheet onClose={() => setShowBackup(false)} />}
       {isAdding && <ItemFormSheet onClose={() => setIsAdding(false)} />}
       {selectedItem && (
         <ItemDetailSheet item={selectedItem} onEdit={() => setIsEditing(true)} onClose={() => setSelectedId(null)} />

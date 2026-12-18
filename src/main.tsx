@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { RepositoryProvider, type Repositories } from './app/RepositoryContext';
+import { createBackup, restoreBackup } from './core/storage/backup';
 import { WardrobeDatabase } from './core/storage/database';
 import { DexieOutfitRepository } from './core/storage/outfitRepository';
 import { DexieWardrobeRepository } from './core/storage/wardrobeRepository';
@@ -11,6 +12,10 @@ const db = new WardrobeDatabase();
 const repositories: Repositories = {
   wardrobe: new DexieWardrobeRepository(db),
   outfits: new DexieOutfitRepository(db),
+  backup: {
+    exportBackup: () => createBackup(db),
+    restoreBackup: (backup) => restoreBackup(db, backup),
+  },
 };
 
 const root = document.getElementById('root');

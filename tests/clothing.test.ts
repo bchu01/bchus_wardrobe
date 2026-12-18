@@ -62,3 +62,12 @@ describe('fitWithin', () => {
     expect(() => fitWithin(0, 100, 480)).toThrow(ImageImportError);
   });
 });
+
+describe('pluralize', () => {
+  it('handles one and many', async () => {
+    const { pluralize } = await import('../src/core/utils/format');
+    expect(pluralize(1, 'outfit')).toBe('1 outfit');
+    expect(pluralize(0, 'outfit')).toBe('0 outfits');
+    expect(pluralize(2, 'piece')).toBe('2 pieces');
+  });
+});

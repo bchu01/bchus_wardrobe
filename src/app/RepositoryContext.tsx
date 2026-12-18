@@ -1,10 +1,19 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { BackupFile, BackupSummary } from '../core/storage/backup';
 import type { OutfitRepository } from '../core/storage/outfitRepository';
 import type { WardrobeRepository } from '../core/storage/wardrobeRepository';
+
+/** Whole-database backup operations. */
+export interface BackupService {
+  exportBackup(): Promise<BackupFile>;
+  /** Replaces all data on this device with the backup. */
+  restoreBackup(backup: BackupFile): Promise<BackupSummary>;
+}
 
 export interface Repositories {
   wardrobe: WardrobeRepository;
   outfits: OutfitRepository;
+  backup: BackupService;
 }
 
 const RepositoryContext = createContext<Repositories | null>(null);
@@ -25,4 +34,8 @@ export function useWardrobeRepository(): WardrobeRepository {
 
 export function useOutfitRepository(): OutfitRepository {
   return useRepositories().outfits;
+}
+
+export function useBackupService(): BackupService {
+  return useRepositories().backup;
 }

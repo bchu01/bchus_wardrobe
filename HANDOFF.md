@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-18
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Not yet: backup/restore, offline test, iPhone test. Working in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore done. Not yet: offline (airplane) test, hosting, iPhone test, crop. Working in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -21,10 +21,12 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - `src/core/storage/wardrobeRepository.ts` — `WardrobeRepository` interface + `DexieWardrobeRepository` (atomic add/update/delete; `updateItem` can replace the photo and deletes the old image; live `observeItems`). Deleting an item also removes it from every outfit in the same transaction.
   - `src/core/services/imageProcessing.ts` — keeps original blob, makes 480px JPEG thumbnail via `createImageBitmap` + canvas.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
-  - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe` + `outfits` repositories), `UpdatePrompt` (asks before activating new SW).
+  - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe`, `outfits` repositories and `backup` service), `UpdatePrompt` (asks before activating new SW).
   - `src/components/` — `Button`, `Sheet` (native `<dialog>`), `SingleChoiceChips`/`MultiChoiceChips`, `BlobImage` (creates + revokes object URLs).
   - `src/features/wardrobe/` — `WardrobeScreen` (grid, empty/error states), `ItemFormSheet` (add **and** edit: Take photo / Choose from library, category required, layer, colors, seasons, style, tags, notes; Save disabled until changed in edit mode), `ItemDetailSheet` (full photo, attributes, Edit, delete with confirm), `hooks.ts`.
   - `src/features/outfits/` — `OutfitsScreen` (cards with 2×2 collage, empty states incl. "Add clothing first"), `OutfitEditorSheet` (tap wardrobe tiles to add/remove, category filter, pieces grouped by slot with remove buttons, name/tags/notes), `OutfitDetailSheet` (Edit, Duplicate, Delete), `PiecesBySlot`, `hooks.ts`.
+  - `src/core/storage/backup.ts` — versioned JSON backup (`format: 'wardrobe-backup', version: 1`; photos base64-embedded), strict `parseBackup` validation (types, enums, duplicate ids, item→photo and outfit→item references, newer-version message), `restoreBackup` replaces all data in one transaction (photos decoded first, so a damaged file changes nothing).
+  - `src/features/backup/BackupSheet.tsx` — opened from the Wardrobe header "Backup" button (also shown on the empty state, for restoring onto a new device). Honest storage explanation, usage estimate, last-backup date (localStorage convenience only), Export (share sheet on iPhone → Save to Files; download elsewhere), Restore (confirm dialog).
   - `src/core/services/wardrobeFilter.ts` — pure `filterItems` (OR within a facet, AND across facets; multi-word text search), `collectFacets`, `countByCategory`.
   - `src/features/wardrobe/WardrobeFilters.tsx` — search field, scrollable category row with counts, Filters sheet (colors/seasons/styles actually used).
   - `tests/` — `clothing.test.ts`, `wardrobeRepository.test.ts` (fake-indexeddb), `wardrobeFilter.test.ts`, shared `fixtures.ts`.
@@ -39,12 +41,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - After a new build, the "A new version is ready" prompt appeared; Update reloaded into the new version.
 - Real browser DB upgraded v1 → v2 on reload: 4 items intact, empty `outfits` store.
 - Outfits: empty state → Create → picked coat/jeans/tee → grouped Outer/Base/Bottoms → named → Save → detail → Duplicate ("(copy)" name) → Delete → list shows 1 look with collage. No console errors.
+- Backup: Export produced a 26 KB file (4 items, 4 photos, 1 outfit) — captured in-page, not downloaded. Corrupt file → "damaged (item 1 is not valid). Nothing was changed." and counts unchanged. Restoring the export after deleting an item brought back all 4 items.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, 2026-12-18)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 5 files, 38 tests passed (incl. a v1→v2 migration test).
+- `npm test` → 6 files, 46 tests passed (incl. v1→v2 migration and backup round-trip/validation).
 - `npm run build` → success; PWA precache 17 entries (~384 KiB).
 - Airplane-mode/offline launch: **not tested**.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -54,12 +57,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - Original photos are stored as-is (may be large, several MB each). Consider a capped "display" size later if storage becomes a concern.
 - Thumbnail generation runs on the main thread (decode is async via `createImageBitmap`). Move to a Worker/OffscreenCanvas if imports feel slow.
 - No crop/adjust yet. Tag-only filter chips not added (tags are covered by text search).
-- No backup/export yet — users can lose data if site data is cleared. Needed before real use.
+- Backup embeds full-size originals as base64 in memory; very large wardrobes (hundreds of multi-MB photos) may strain iPhone memory during export. Consider a zip/streamed format later if needed.
+- Export via `navigator.share` on iPhone not yet tested on a device.
 - No hosting/deploy set up yet.
 - Each sprint is committed on `main` and pushed to `origin`. `.DS_Store` is gitignored.
 
 ## Single best next task
-**Backup export/restore:** `src/core/services/backup.ts` — export all items, images (as base64 or a zip-free JSON with data URLs), and outfits into one versioned JSON file (`{ format: 'wardrobe-backup', version: 1, exportedAt, items, images, outfits }`); validate on import (schema, references, image decode), restore in one transaction (replace-all, with confirm). Add a small Settings/Backup entry point (e.g. header button on Wardrobe) and honest copy about browser storage. Unit-test round-trip and corrupt/partial files. Then: offline/airplane test + hosting setup for iPhone install.
+**Hosting for iPhone install** (needs the user's choice): deploy the static `dist/` to a free HTTPS host — GitHub Pages from the existing `bchu01/bchus_wardrobe` repo via a GitHub Actions workflow is the natural fit (set Vite `base` to `/bchus_wardrobe/` and manifest `start_url`/`scope` accordingly, or use a custom domain). Then install on the iPhone from Safari and run the device checklist: camera + library import (HEIC), safe areas, standalone navigation, share-sheet export, airplane-mode launch, data after close/reopen. Remaining Phase 1 polish: optional crop/adjust.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).

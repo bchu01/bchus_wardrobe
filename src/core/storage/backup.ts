@@ -1,0 +1,273 @@
+import { CATEGORIES, LAYERS, SEASONS, type ClothingItem, type StoredImage } from '../models/clothing';
+import type { Outfit } from '../models/outfit';
+import type { WardrobeDatabase } from './database';
+
+/**
+ * Backup file format (JSON). Self-contained: photos are embedded as base64 so a single file
+ * restores everything, including relationships between items, images and outfits.
+ * Bump BACKUP_VERSION on any incompatible change and keep reading older versions.
+ */
+export const BACKUP_FORMAT = 'wardrobe-backup';
+export const BACKUP_VERSION = 1;
+
+interface EncodedBlob {
+  type: string;
+  base64: string;
+}
+
+interface BackupImage {
+  id: string;
+  width: number;
+  height: number;
+  createdAt: string;
+  original: EncodedBlob;
+  thumbnail: EncodedBlob;
+}
+
+export interface BackupFile {
+  format: typeof BACKUP_FORMAT;
+  version: typeof BACKUP_VERSION;
+  exportedAt: string;
+  items: ClothingItem[];
+  images: BackupImage[];
+  outfits: Outfit[];
+}
+
+export interface BackupSummary {
+  items: number;
+  outfits: number;
+  exportedAt: string;
+}
+
+export class BackupValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BackupValidationError';
+  }
+}
+
+// ---------- Export ----------
+
+export async function createBackup(db: WardrobeDatabase, now: () => Date = () => new Date()): Promise<BackupFile> {
+  // Read everything in one transaction so the snapshot is consistent.
+  const { items, images, outfits } = await db.transaction('r', db.items, db.images, db.outfits, async () => ({
+    items: await db.items.toArray(),
+    images: await db.images.toArray(),
+    outfits: await db.outfits.toArray(),
+  }));
+
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: now().toISOString(),
+    items,
+    images: await Promise.all(images.map(encodeImage)),
+    outfits,
+  };
+}
+
+export function backupFileName(date: Date): string {
+  return `wardrobe-backup-${date.toISOString().slice(0, 10)}.json`;
+}
+
+async function encodeImage(image: StoredImage): Promise<BackupImage> {
+  return {
+    id: image.id,
+    width: image.width,
+    height: image.height,
+    createdAt: image.createdAt,
+    original: await encodeBlob(image.original),
+    thumbnail: await encodeBlob(image.thumbnail),
+  };
+}
+
+async function encodeBlob(blob: Blob): Promise<EncodedBlob> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000; // avoid call-stack limits on large photos
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return { type: blob.type, base64: btoa(binary) };
+}
+
+function decodeBlob(encoded: EncodedBlob, label: string): Blob {
+  let binary: string;
+  try {
+    binary = atob(encoded.base64);
+  } catch {
+    throw new BackupValidationError(`The photo data for ${label} is damaged.`);
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: encoded.type });
+}
+
+// ---------- Validation ----------
+
+/** Parses and fully validates a backup file's text. Throws BackupValidationError with a user-facing message. */
+export function parseBackup(text: string): BackupFile {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new BackupValidationError('This file is not a wardrobe backup (it is not valid JSON).');
+  }
+  if (!isRecord(data) || data.format !== BACKUP_FORMAT) {
+    throw new BackupValidationError('This file is not a wardrobe backup.');
+  }
+  if (data.version !== BACKUP_VERSION) {
+    throw new BackupValidationError(
+      typeof data.version === 'number' && data.version > BACKUP_VERSION
+        ? 'This backup was made by a newer version of the app. Update the app and try again.'
+        : 'This backup version is not supported.',
+    );
+  }
+  if (!Array.isArray(data.items) || !Array.isArray(data.images) || !Array.isArray(data.outfits)) {
+    throw new BackupValidationError('This backup is incomplete.');
+  }
+  if (typeof data.exportedAt !== 'string') throw new BackupValidationError('This backup is incomplete.');
+
+  const images = data.images.map((v, i) => checkImage(v, i));
+  const imageIds = new Set(images.map((i) => i.id));
+  const items = data.items.map((v, i) => checkItem(v, i));
+  const itemIds = new Set(items.map((i) => i.id));
+  const outfits = data.outfits.map((v, i) => checkOutfit(v, i));
+
+  assertUnique(items.map((i) => i.id), 'item');
+  assertUnique(images.map((i) => i.id), 'photo');
+  assertUnique(outfits.map((o) => o.id), 'outfit');
+  for (const item of items) {
+    if (!imageIds.has(item.imageId)) throw new BackupValidationError(`The photo for “${item.name}” is missing from this backup.`);
+  }
+  for (const outfit of outfits) {
+    if (outfit.itemIds.some((id) => !itemIds.has(id))) {
+      throw new BackupValidationError(`The outfit “${outfit.name}” refers to clothing that is missing from this backup.`);
+    }
+  }
+
+  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: data.exportedAt, items, images, outfits };
+}
+
+export function summarizeBackup(backup: BackupFile): BackupSummary {
+  return { items: backup.items.length, outfits: backup.outfits.length, exportedAt: backup.exportedAt };
+}
+
+function checkItem(value: unknown, index: number): ClothingItem {
+  const where = `item ${index + 1}`;
+  if (!isRecord(value)) throw invalid(where);
+  const { id, name, category, layer, colors, seasons, styles, tags, notes, imageId, createdAt, updatedAt } = value;
+  if (
+    !isString(id) ||
+    !isString(name) ||
+    !isOneOf(category, CATEGORIES) ||
+    !(layer === null || isOneOf(layer, LAYERS)) ||
+    !isStringArray(colors) ||
+    !(isStringArray(seasons) && seasons.every((s) => isOneOf(s, SEASONS))) ||
+    !isStringArray(styles) ||
+    !isStringArray(tags) ||
+    !isString(notes) ||
+    !isString(imageId) ||
+    !isString(createdAt) ||
+    !isString(updatedAt)
+  ) {
+    throw invalid(where);
+  }
+  return {
+    id,
+    name,
+    category,
+    layer,
+    colors,
+    seasons: seasons as ClothingItem['seasons'],
+    styles,
+    tags,
+    notes,
+    imageId,
+    createdAt,
+    updatedAt,
+  };
+}
+
+function checkImage(value: unknown, index: number): BackupImage {
+  const where = `photo ${index + 1}`;
+  if (!isRecord(value)) throw invalid(where);
+  const { id, width, height, createdAt, original, thumbnail } = value;
+  if (
+    !isString(id) ||
+    typeof width !== 'number' ||
+    typeof height !== 'number' ||
+    !isString(createdAt) ||
+    !isEncodedBlob(original) ||
+    !isEncodedBlob(thumbnail)
+  ) {
+    throw invalid(where);
+  }
+  return { id, width, height, createdAt, original, thumbnail };
+}
+
+function checkOutfit(value: unknown, index: number): Outfit {
+  const where = `outfit ${index + 1}`;
+  if (!isRecord(value)) throw invalid(where);
+  const { id, name, itemIds, tags, notes, createdAt, updatedAt } = value;
+  if (
+    !isString(id) ||
+    !isString(name) ||
+    !isStringArray(itemIds) ||
+    !isStringArray(tags) ||
+    !isString(notes) ||
+    !isString(createdAt) ||
+    !isString(updatedAt)
+  ) {
+    throw invalid(where);
+  }
+  return { id, name, itemIds, tags, notes, createdAt, updatedAt };
+}
+
+const invalid = (where: string) => new BackupValidationError(`This backup is damaged (${where} is not valid).`);
+
+function assertUnique(ids: string[], label: string) {
+  if (new Set(ids).size !== ids.length) throw new BackupValidationError(`This backup is damaged (duplicate ${label} ids).`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString);
+}
+function isOneOf<T extends string>(value: unknown, options: readonly T[]): value is T {
+  return typeof value === 'string' && (options as readonly string[]).includes(value);
+}
+function isEncodedBlob(value: unknown): value is EncodedBlob {
+  return isRecord(value) && isString(value.type) && isString(value.base64);
+}
+
+// ---------- Restore ----------
+
+/**
+ * Replaces ALL wardrobe data with the backup's contents in a single transaction:
+ * if anything fails, nothing on the device changes.
+ */
+export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): Promise<BackupSummary> {
+  // Decode before opening the transaction so a damaged photo aborts without touching the database.
+  const images: StoredImage[] = backup.images.map((image) => ({
+    id: image.id,
+    width: image.width,
+    height: image.height,
+    createdAt: image.createdAt,
+    original: decodeBlob(image.original, `photo ${image.id}`),
+    thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
+  }));
+
+  await db.transaction('rw', db.items, db.images, db.outfits, async () => {
+    await Promise.all([db.items.clear(), db.images.clear(), db.outfits.clear()]);
+    await db.images.bulkAdd(images);
+    await db.items.bulkAdd(backup.items);
+    await db.outfits.bulkAdd(backup.outfits);
+  });
+  return summarizeBackup(backup);
+}
