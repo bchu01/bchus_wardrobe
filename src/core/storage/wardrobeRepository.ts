@@ -1,0 +1,90 @@
+import { liveQuery, type Subscription } from 'dexie';
+import {
+  normalizeDraft,
+  type ClothingItem,
+  type ClothingItemDraft,
+  type ImageId,
+  type ItemId,
+  type StoredImage,
+} from '../models/clothing';
+import { createId } from '../utils/id';
+import type { WardrobeDatabase } from './database';
+
+export interface ProcessedImage {
+  original: Blob;
+  thumbnail: Blob;
+  width: number;
+  height: number;
+}
+
+/** Storage boundary for wardrobe items. UI code depends on this, not on Dexie. */
+export interface WardrobeRepository {
+  listItems(): Promise<ClothingItem[]>;
+  getItem(id: ItemId): Promise<ClothingItem | undefined>;
+  getImage(id: ImageId): Promise<StoredImage | undefined>;
+  addItem(draft: ClothingItemDraft, image: ProcessedImage): Promise<ClothingItem>;
+  deleteItem(id: ItemId): Promise<void>;
+  /** Emits the full item list (newest first) now and whenever it changes. */
+  observeItems(onChange: (items: ClothingItem[]) => void, onError: (error: unknown) => void): Subscription;
+}
+
+export class DexieWardrobeRepository implements WardrobeRepository {
+  private readonly db: WardrobeDatabase;
+  private readonly now: () => Date;
+
+  constructor(db: WardrobeDatabase, now: () => Date = () => new Date()) {
+    this.db = db;
+    this.now = now;
+  }
+
+  listItems(): Promise<ClothingItem[]> {
+    return this.db.items.orderBy('createdAt').reverse().toArray();
+  }
+
+  getItem(id: ItemId): Promise<ClothingItem | undefined> {
+    return this.db.items.get(id);
+  }
+
+  getImage(id: ImageId): Promise<StoredImage | undefined> {
+    return this.db.images.get(id);
+  }
+
+  async addItem(draft: ClothingItemDraft, image: ProcessedImage): Promise<ClothingItem> {
+    const timestamp = this.now().toISOString();
+    const storedImage: StoredImage = {
+      id: createId(),
+      original: image.original,
+      thumbnail: image.thumbnail,
+      width: image.width,
+      height: image.height,
+      createdAt: timestamp,
+    };
+    const item: ClothingItem = {
+      ...normalizeDraft(draft),
+      id: createId(),
+      imageId: storedImage.id,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    // Item and image are written atomically: never an item without its photo or vice versa.
+    await this.db.transaction('rw', this.db.items, this.db.images, async () => {
+      await this.db.images.add(storedImage);
+      await this.db.items.add(item);
+    });
+    return item;
+  }
+
+  async deleteItem(id: ItemId): Promise<void> {
+    await this.db.transaction('rw', this.db.items, this.db.images, async () => {
+      const item = await this.db.items.get(id);
+      if (!item) return;
+      await this.db.items.delete(id);
+      await this.db.images.delete(item.imageId);
+    });
+  }
+
+  observeItems(onChange: (items: ClothingItem[]) => void, onError: (error: unknown) => void): Subscription {
+    return liveQuery(() => this.listItems()).subscribe({ next: onChange, error: onError });
+  }
+}

@@ -1,0 +1,129 @@
+# PROJECT_MEMORY.md — Wardrobe PWA
+
+Last reviewed: 2026-12-18
+
+## 1. Product vision
+
+Build a personal digital wardrobe that solves the user's problem of not having a clear overview of everything they own. Today, choosing clothes requires searching the physical wardrobe and mentally assembling outfits. The app should put the user's clothing collection in one visual place and make it easy to discover, combine, save, and pack clothes.
+
+This is a personal-use app, initially for the user's own iPhone. It should feel like a clear, minimal, polished mobile app.
+
+## 2. Non-negotiable constraints
+
+- Must be installable on iPhone without paying for Apple Developer membership.
+- Must not require annual renewals or seven-day iOS signing refreshes.
+- Chosen approach: an offline-first Progressive Web App (PWA), installed from Safari using Share → Add to Home Screen.
+- Initial installation and service-worker registration require an HTTPS website.
+- After initial loading and caching, core features should work offline.
+- Wardrobe data and images should be stored locally by default.
+- No mandatory account, backend, subscription, cloud database, paid API, or remote image processing.
+- Browser storage is not an absolute guarantee: the user can clear site data and OS storage reclamation is possible. Provide export/backup and restore; do not promise permanent, loss-proof storage.
+- Preserve privacy. Do not send wardrobe photos or data to remote services without explicit consent.
+
+## 3. Technology direction
+
+Chosen baseline:
+- React + TypeScript + Vite.
+- IndexedDB for clothing records, outfits, packing lists, preferences, and image blobs.
+- Service worker + Cache Storage for static app-shell/offline assets.
+- Web App Manifest with standalone display mode and installable icons.
+- Mobile-first responsive UI designed for iPhone Safari and Home Screen standalone mode.
+- Free static HTTPS hosting for the initial visit/install, where practical.
+
+Do not switch to native SwiftUI or a native wrapper unless the user explicitly changes this decision.
+
+## 4. Feature roadmap and priority
+
+### Phase 1 — Core MVP (highest priority)
+1. Digital wardrobe:
+   - Add clothing by taking a photo or importing from photo library.
+   - Edit, crop/adjust where practical, view, update, and delete items.
+   - Categorize: tops, bottoms, outerwear, shoes, accessories, other.
+   - Tag layers: base, mid, outer.
+   - Store attributes such as color, season, style, and custom tags.
+   - Visual grid, item details, search, and filters.
+2. Outfit creation:
+   - Select existing wardrobe items and compose a visual outfit.
+   - Add/remove/replace pieces and preview the combination.
+   - Save, name, edit, duplicate, reopen, and delete curated outfits.
+
+Phase 1 acceptance: the user can add real clothing photos, browse/manage their wardrobe, create/save outfits, close/reopen the app without losing data, and use core flows offline after caching.
+
+### Phase 2 — Practical everyday features
+3. Random outfit generator:
+   - Rules-based and offline.
+   - Use only items actually owned.
+   - Respect category/layer compatibility.
+   - Shuffle/regenerate, exclude items, optional occasion/style/season filters.
+   - Avoid recent repeats when practical; allow saving results.
+4. Packing lists:
+   - Build lists from individual clothing items and saved outfits.
+   - Organize by trip/day/category, check items off, show progress, edit/reuse lists.
+5. Wardrobe statistics:
+   - Total item count.
+   - Breakdowns by category, color, season, and style.
+   - Useful charts/percentages derived from real data and updated as the wardrobe changes.
+
+### Phase 3 — AI styling
+6. AI outfit suggestions based on the user's actual wardrobe:
+   - Natural-language requests (e.g. casual, minimalist, style these pants, outfit around this jacket, dinner).
+   - Consider color coordination, style, layering, season, occasion, saved looks, and preferences.
+   - Recommendations must reference real wardrobe item IDs and images; never invent owned items.
+   - Allow regeneration, item replacement, saving, and feedback.
+   - Prefer on-device or user-controlled local inference. Keep optional; no hidden paid/remote dependency.
+
+### Phase 4 — Virtual try-on
+7. Optional AI try-on using a user-provided full-body photo and selected wardrobe garments.
+   - Preserve garment details as much as possible.
+   - Treat results as visual approximations, not fit guarantees.
+   - Investigate iPhone browser/on-device feasibility first; this may exceed device memory/compute limits.
+   - Never upload images without explicit consent. If high-quality offline try-on is impractical, document the limitation and keep it optional.
+
+## 5. UX direction
+
+- Minimal, clear, premium fashion/lifestyle look.
+- Neutral restrained palette, clear typography, generous whitespace.
+- Clothing images are the visual focus.
+- Obvious navigation and primary actions; no hidden essential features.
+- Four primary destinations: Wardrobe, Outfits, Packing, Insights.
+- Make Add Clothing, Create Outfit, Generate Outfit, and Create Packing List easy to discover.
+- AI styling belongs under Outfits where practical.
+- No fake sample clothing in the real wardrobe.
+
+## 6. Development rules
+
+- Build in phases. Complete and test Phase 1 before moving on.
+- Keep architecture modular and scalable; separate UI, domain logic, persistence, image processing, PWA concerns, and replaceable AI services.
+- TypeScript strict mode; avoid `any`, giant components, duplicated logic, swallowed errors, and unnecessary dependencies.
+- IndexedDB persistence must be versioned and migrated safely.
+- Provide complete backup/restore including photos and relationships.
+- Test offline operation in airplane mode after app-shell caching.
+- Test iPhone Safari and Home Screen standalone mode when available.
+- Never claim tests/builds passed unless actually run.
+
+## 7. Key product decisions
+
+| Decision | Current choice | Reason |
+|---|---|---|
+| App type | PWA | Free personal iPhone installation without Apple signing renewals |
+| Frontend | React + TypeScript + Vite | Maintainable web stack |
+| Local database | IndexedDB | Local structured data and image blobs |
+| Offline | Service worker + Cache Storage | App shell works offline after initial caching |
+| Core data | Local-first | Privacy and no mandatory backend |
+| Feature order | Wardrobe/outfits → generator/packing/stats → AI styling → try-on | Practical value first |
+| Hosting | Free static HTTPS hosting | Needed for initial installation, not for ongoing core offline use |
+
+## 8. Decision log
+
+Append dated entries only for meaningful decisions that change product behavior, architecture, privacy, or scope. Do not record every small implementation detail.
+
+- 2026-12-18: Chose an offline-first PWA instead of native SwiftUI to avoid Apple Developer fees, annual renewals, and seven-day signing refreshes.
+- 2026-12-18: Chose React + TypeScript + Vite, IndexedDB, service-worker caching, and free static HTTPS hosting for initial installation.
+- 2026-12-18: Prioritized wardrobe inventory and saved outfit creation first; generator, packing, and statistics second; AI styling third; virtual try-on fourth.
+- 2026-12-18: User plans to develop with Claude first and switch to Cursor when Claude Pro usage limits are reached. Project files, not chat history, must carry context between agents.
+- 2026-12-18: Using Dexie 4 over raw IndexedDB for explicit schema versioning/migrations, transactions and live queries. Schema changes must add a new `version(n)` block; never edit an existing one.
+- 2026-12-18: Item metadata (`items`) and photo blobs (`images`) live in separate tables; each item stores the untouched original plus a 480px JPEG thumbnail for grids.
+- 2026-12-18: Service worker via `vite-plugin-pwa` in `prompt` mode — the user chooses when a new version activates, so updates never interrupt unsaved work.
+- 2026-12-18: TypeScript pinned to 6.0.x because typescript-eslint does not yet support TS 7.
+- 2026-12-18: The bottom tab bar only lists destinations whose features work; no placeholder tabs. It appears once a second destination (Outfits) exists.
+- 2026-12-18: The user's own roadmap summary puts offline support, Home Screen install and backup/restore in a final "Polish and deployment" phase, and labels AI styling Phase 3 with try-on included. `AGENTS.md` keeps PWA/offline basics from the start and backup as a requirement. Resolution for now: PWA basics stay in from the start (already cheap and working); backup/restore must exist before the user relies on the app with real data. Confirm with the user if this ordering should change.

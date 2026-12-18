@@ -1,0 +1,25 @@
+import { Dexie, type EntityTable } from 'dexie';
+import type { ClothingItem, StoredImage } from '../models/clothing';
+
+/**
+ * IndexedDB schema. Every schema change MUST add a new `this.version(n)` block
+ * (never edit an existing one) and, where data changes shape, an `.upgrade()`
+ * migration. See tests/database.test.ts.
+ */
+export const DATABASE_NAME = 'wardrobe';
+
+export class WardrobeDatabase extends Dexie {
+  items!: EntityTable<ClothingItem, 'id'>;
+  images!: EntityTable<StoredImage, 'id'>;
+
+  constructor(name: string = DATABASE_NAME) {
+    super(name);
+
+    // v1 — Phase 1 wardrobe inventory.
+    // Only indexed fields are listed; other fields are stored but not indexed.
+    this.version(1).stores({
+      items: 'id, category, createdAt, updatedAt, *tags',
+      images: 'id',
+    });
+  }
+}

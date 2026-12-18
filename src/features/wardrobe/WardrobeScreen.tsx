@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { Button } from '../../components/Button';
+import { CATEGORY_LABELS, type ClothingItem, type ItemId } from '../../core/models/clothing';
+import { AddItemSheet } from './AddItemSheet';
+import { ItemDetailSheet } from './ItemDetailSheet';
+import { ItemThumbnail } from './ItemThumbnail';
+import { useWardrobeItems } from './hooks';
+import styles from './Wardrobe.module.css';
+
+export function WardrobeScreen() {
+  const items = useWardrobeItems();
+  const [isAdding, setIsAdding] = useState(false);
+  const [selectedId, setSelectedId] = useState<ItemId | null>(null);
+
+  const selectedItem =
+    items.status === 'ready' && selectedId ? items.data.find((item) => item.id === selectedId) : undefined;
+
+  return (
+    <section className={styles.screen} aria-labelledby="wardrobe-title">
+      <header className={styles.header}>
+        <div>
+          <h1 id="wardrobe-title" className={styles.title}>
+            Wardrobe
+          </h1>
+          {items.status === 'ready' && items.data.length > 0 && (
+            <p className={styles.subtitle}>
+              {items.data.length} {items.data.length === 1 ? 'piece' : 'pieces'}
+            </p>
+          )}
+        </div>
+        {items.status === 'ready' && items.data.length > 0 && <Button onClick={() => setIsAdding(true)}>Add</Button>}
+      </header>
+
+      {items.status === 'loading' && <p className={styles.message}>Loading your wardrobe…</p>}
+
+      {items.status === 'error' && (
+        <div className={styles.message} role="alert">
+          <p>Your wardrobe couldn’t be loaded from this device’s storage.</p>
+          <Button variant="secondary" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {items.status === 'ready' && items.data.length === 0 && <EmptyState onAdd={() => setIsAdding(true)} />}
+
+      {items.status === 'ready' && items.data.length > 0 && (
+        <ul className={styles.grid}>
+          {items.data.map((item) => (
+            <li key={item.id}>
+              <ItemTile item={item} onOpen={() => setSelectedId(item.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {isAdding && <AddItemSheet onClose={() => setIsAdding(false)} />}
+      {selectedItem && <ItemDetailSheet item={selectedItem} onClose={() => setSelectedId(null)} />}
+    </section>
+  );
+}
+
+function ItemTile({ item, onOpen }: { item: ClothingItem; onOpen: () => void }) {
+  return (
+    <button type="button" className={styles.tile} onClick={onOpen}>
+      <div className={styles.tileMedia}>
+        <ItemThumbnail imageId={item.imageId} alt={item.name} />
+      </div>
+      <span className={styles.tileName}>{item.name}</span>
+      <span className={styles.tileMeta}>{CATEGORY_LABELS[item.category]}</span>
+    </button>
+  );
+}
+
+function EmptyState({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div className={styles.empty}>
+      <h2 className={styles.emptyTitle}>Start with one piece</h2>
+      <p className={styles.emptyText}>
+        Photograph a piece of clothing or pick a photo from your library. Everything stays on this device.
+      </p>
+      <Button onClick={onAdd}>Add clothing</Button>
+    </div>
+  );
+}

@@ -1,0 +1,22 @@
+.banner {
+  position: fixed;
+  left: calc(var(--safe-left) + var(--space-3));
+  right: calc(var(--safe-right) + var(--space-3));
+  top: calc(var(--safe-top) + var(--space-3));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  font-size: 15px;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}

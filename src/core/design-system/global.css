@@ -1,0 +1,111 @@
+/* Design tokens + base styles. Restrained neutral palette; photos carry the color. */
+:root {
+  --color-bg: #f6f4f0;
+  --color-surface: #ffffff;
+  --color-surface-muted: #ece9e3;
+  --color-text: #1f1d1a;
+  --color-text-muted: #6b665e;
+  --color-border: #dcd7ce;
+  --color-accent: #1f1d1a;
+  --color-on-accent: #ffffff;
+  --color-danger: #a1301f;
+  --color-focus: #2f5d8a;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-display: 'New York', 'Iowan Old Style', Georgia, serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-pill: 999px;
+
+  --tap-target: 44px;
+  --nav-height: 56px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #151412;
+    --color-surface: #1f1d1a;
+    --color-surface-muted: #2a2824;
+    --color-text: #f2efe9;
+    --color-text-muted: #a39d93;
+    --color-border: #3a3732;
+    --color-accent: #f2efe9;
+    --color-on-accent: #151412;
+    --color-danger: #e0735f;
+    --color-focus: #8ab4e0;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.45;
+  overscroll-behavior-y: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
