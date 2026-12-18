@@ -3,7 +3,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// GitHub Pages serves the app from /<repo>/; local dev and preview use '/'.
+// Set BASE_PATH (e.g. "/bchus_wardrobe/") for the Pages build — see .github/workflows/deploy.yml.
+const base = process.env.BASE_PATH ?? '/';
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -15,8 +20,9 @@ export default defineConfig({
         name: 'Wardrobe',
         short_name: 'Wardrobe',
         description: 'Your personal, offline wardrobe.',
-        start_url: '/',
-        scope: '/',
+        // Relative to the manifest URL, so they follow `base` wherever the app is hosted.
+        start_url: '.',
+        scope: '.',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#f6f4f0',
