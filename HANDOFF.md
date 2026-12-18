@@ -60,7 +60,7 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - No crop/adjust yet. Tag-only filter chips not added (tags are covered by text search).
 - Backup embeds full-size originals as base64 in memory; very large wardrobes (hundreds of multi-MB photos) may strain iPhone memory during export. Consider a zip/streamed format later if needed.
 - Export via `navigator.share` on iPhone not yet tested on a device.
-- Hosting: GitHub Actions workflow `.github/workflows/deploy.yml` builds with `BASE_PATH=/bchus_wardrobe/` and deploys to GitHub Pages → https://bchu01.github.io/bchus_wardrobe/ . Requires repo Settings → Pages → Source = "GitHub Actions" (one-time, done by the user in the GitHub UI; `gh` CLI is not installed here).
+- Hosting: GitHub Actions workflow `.github/workflows/deploy.yml` builds with `BASE_PATH=/bchus_wardrobe/` and deploys to GitHub Pages → https://bchu01.github.io/bchus_wardrobe/ . Pages is enabled (Settings → Pages → Source = "GitHub Actions", set by the user on 2026-12-18). `gh` CLI is not installed here; redeploy by pushing to `main`.
 - `vite.config.ts` reads `BASE_PATH` (default `/`); manifest `start_url`/`scope` are relative (`.`). Local subpath check: `preview-pages` launch config (port 4174) — verified SW scope `/bchus_wardrobe/`, start URL and icons resolve.
 - Each sprint is committed on `main` and pushed to `origin`. `.DS_Store` is gitignored.
 
