@@ -39,6 +39,15 @@ const goodReply = {
 };
 
 describe('normalizeChunkReply', () => {
+  it('drops colors, aesthetics and generic words from the garment keywords', () => {
+    const result = normalizeChunkReply(
+      { ...goodReply, keywords: ['navy', 'Minimalist', 'classic', 'smart', 'casual', 'sweater', 'chinos'] },
+      2,
+      context,
+    );
+    expect(result.keywords).toEqual(['sweater', 'chinos']);
+  });
+
   it('keeps a good reply, trimming and lowercasing', () => {
     const result = normalizeChunkReply(goodReply, 12, context);
     expect(result).toEqual({

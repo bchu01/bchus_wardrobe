@@ -58,6 +58,21 @@ function keywordList(value: unknown, max: number): string[] {
   return [...out].slice(0, max);
 }
 
+/** Words that aren't garments, silhouettes or fabrics (colors and aesthetics have their own lists). */
+const GENERIC_KEYWORDS = new Set(['casual', 'smart', 'formal', 'dressy', 'neutral', 'neutrals', 'style', 'outfit', 'look', 'fashion']);
+
+/** Album keywords without colors, aesthetic words or generic words, which local models tend to repeat here. */
+function garmentKeywords(value: unknown, max: number, vocabulary: AnalysisVocabulary): string[] {
+  const excluded = new Set<string>([
+    ...GENERIC_KEYWORDS,
+    ...vocabulary.colors,
+    ...vocabulary.styleWords.flatMap((s) => [s.id, s.label.toLowerCase()]),
+  ]);
+  return keywordList(value, Number.MAX_SAFE_INTEGER)
+    .filter((k) => !excluded.has(k))
+    .slice(0, max);
+}
+
 function idList(value: unknown, itemIds: ReadonlySet<string>, max: number): string[] {
   return [...new Set(strings(value).filter((id) => itemIds.has(id)))].slice(0, max);
 }
@@ -112,7 +127,7 @@ export function normalizeChunkReply(raw: unknown, photoCount: number, context: R
     summary: text(raw.summary, L.summary),
     styleWords: allowedList(raw.styleWords, styleWords, L.styleWords),
     colors: allowedList(raw.colors, colors, L.colors),
-    keywords: keywordList(raw.keywords, L.keywords),
+    keywords: garmentKeywords(raw.keywords, L.keywords, vocabulary),
     formalityLean: formality(raw.formalityLean),
     formulas: formulas.slice(0, L.formulas),
     shoppingList: shoppingList.slice(0, L.shoppingList),

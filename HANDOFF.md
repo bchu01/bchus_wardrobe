@@ -79,13 +79,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Plan my week (375px, synthetic items): sheet kept today's planned outfit, styled 3 days with reasons, Restyle changed Sunday, Save filled the day cards as styled looks, Save as outfit created "Friday look" and linked the day.
 - 2026-12-24 (375px, synthetic data): collage pieces stay under the tab bar on Plan; survey (loves navy/white, minimalist, smart casual, this-or-that pick) saved and summarised; inspiration photo (synthetic navy/khaki JPEG) → palette Navy 54% / Khaki 35% / White 12%; Style me shows "Using your style profile."; Erase mode stroke rendered transparent (checkerboard), Done → "Erased 1 area" + Revert shown.
 - 2026-12-24 (preview build, synthetic data + a hand-seeded `profile.ai`): Insights shows "From your style album" item; "Style me in my style" returned the formula look built from owned pieces; consent sheet listed 2 photos + 6-item text list; Analyse with a deliberately fake key reached api.anthropic.com from the browser (CORS OK) and showed "Your API key was rejected". A real successful analysis has NOT been run (needs the user's key).
-- 2026-12-24: Local AI: app on localhost → Ollama on this Mac "Save & test" connected; analysis with text-only qwen3:8b correctly reported "can't look at photos"; schema-constrained reply verified via curl with qwen3:8b (~14 s). A real vision-model run (qwen2.5vl:7b) and the Tailscale path from the iPhone are NOT verified yet (Mac had only 4 GB free disk).
+- 2026-12-24: Local AI: app on localhost → Ollama on this Mac "Save & test" connected; analysis with text-only qwen3:8b correctly reported "can't look at photos"; schema-constrained reply verified via curl with qwen3:8b (~14 s). Real vision run verified: qwen2.5vl:7b (downloaded on this Mac) analysed 2 synthetic photos through the app in ~24 s and returned a sensible review (navy/beige, sweater + chinos formula, blazer suggestions); album keywords now drop colors/aesthetic/generic words. The Tailscale path from the iPhone is NOT verified yet (user still has to install Tailscale and run steps 4–5).
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 30 test files, 399 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
+- `npm test` → 30 test files, 400 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
 - `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
