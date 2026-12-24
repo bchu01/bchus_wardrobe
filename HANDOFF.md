@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-24
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore, hat/belt categories, custom colors, automatic background removal (PNG cutouts) and save-to-Photos done; hosted on GitHub Pages. Arrangeable outfit collage thumbnails and a rules-based outfit generator merged 2026-12-24. Not yet: iPhone device test. Working in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore, hat/belt categories, custom colors, automatic background removal (PNG cutouts) and save-to-Photos done; hosted on GitHub Pages. Arrangeable outfit collage thumbnails and a rules-based outfit generator merged 2026-12-24; manual photo crop added 2026-12-24. Not yet: iPhone device test. Working in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -21,6 +21,7 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - `src/core/storage/wardrobeRepository.ts` — `WardrobeRepository` interface + `DexieWardrobeRepository` (atomic add/update/delete; `updateItem` can replace the photo and deletes the old image; live `observeItems`). Deleting an item also removes it from every outfit in the same transaction.
   - `src/core/services/imageProcessing.ts` — keeps the original blob; optional background removal at ≤1600px → PNG `cutout`; 480px thumbnail (PNG from the cutout, else JPEG).
   - `src/core/services/autoCrop.ts` — pure, tested background removal: median border color, flood fill from the border within tolerance, crop + padding, soft edge; refuses busy backgrounds (`busy-background`/`no-subject`/`subject-fills-photo`) instead of guessing.
+  - Manual crop: `CropRect` (fractions of the EXIF-rotated original), `normalizeCrop`, `cropToPixels`, `displayBlob` in `clothing.ts`; `StoredImage.crop?` + `cropped?` (JPEG ≤2048px, only when cropped without a cutout). `processImportedImage(..., {crop})` crops first, then optional background removal and thumbnail. `src/core/services/cropGeometry.ts` (`moveCrop`/`resizeCrop`). `src/features/wardrobe/CropPhotoSheet.tsx` (drag box, 8 handles with 44px targets, arrow keys / Alt+arrows, Reset to whole photo); "Crop photo"/"Adjust crop" button in `ItemFormSheet`. Original always kept; Save photo also shares the cropped JPEG; backups carry crop + cropped (optional fields).
   - `src/core/services/shareFiles.ts` — `deliverFiles` (share sheet → Photos/Files, else single-file download), `photoFileName`.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
   - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe`, `outfits` repositories and `backup` service), `UpdatePrompt` (asks before activating new SW).
@@ -52,12 +53,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Save photo (share stubbed in-page) shared `top.jpg` + `top-cutout.png`; Save all photos shared 6 originals.
 - 2026-12-24: Generator: Generate → 2-piece look; Lock a piece + Shuffle + Save → detail opens with `generated` tag.
 - 2026-12-24: Collage: cards show the flat-lay board; Arrange collage → drag jeans + Smaller → Save → card updated and layout persisted after reload. (Synthetic non-cutout test images only.)
+- 2026-12-24: Manual crop on a synthetic 1200×1600 JPEG: corner drags → Done → preview shows the crop → saved item keeps the 1200×1600 original plus a 598×801 cropped JPEG and the crop rect; Edit shows "Adjust crop"; toggling Remove background keeps the crop.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 8 files, 99 tests passed (incl. migration, backup with cutouts/layouts, auto-crop, generator, layout).
+- `npm test` → 9 files, 115 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
 - `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -75,11 +77,12 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - `vite.config.ts` reads `BASE_PATH` (default `/`); manifest `start_url`/`scope` are relative (`.`). Local subpath check: `preview-pages` launch config (port 4174) — verified SW scope `/bchus_wardrobe/`, start URL and icons resolve.
 - Each sprint is committed on `main` and pushed to `origin`. `.DS_Store` is gitignored.
 
+- Crop handles/drag not tested with real touch on iPhone; crop is free-form (no aspect presets or rotation).
 - Collage dragging not tested with real touch on iPhone; pieces without cutouts render as rectangles that overlap.
 - Generator is random rules only (no learning from feedback); color scoring is a simple neutral/non-neutral heuristic.
 
 ## Single best next task
-**iPhone device checklist** at https://bchu01.github.io/bchus_wardrobe/ (Safari → Share → Add to Home Screen), first confirming the service worker registers (offline relaunch works). Then: camera + library import (HEIC), safe areas, standalone navigation, share-sheet export, airplane-mode launch, data after close/reopen. Remaining Phase 1 polish: optional crop/adjust. Next Phase 2 features: packing lists, then wardrobe insights.
+**iPhone device checklist** at https://bchu01.github.io/bchus_wardrobe/ (Safari → Share → Add to Home Screen), first confirming the service worker registers (offline relaunch works). Then: camera + library import (HEIC), safe areas, standalone navigation, share-sheet export, airplane-mode launch, data after close/reopen. Next Phase 2 features: packing lists, then wardrobe insights.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).

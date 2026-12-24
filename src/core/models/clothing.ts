@@ -86,6 +86,41 @@ export interface ClothingItem {
   updatedAt: string; // ISO 8601
 }
 
+/** A manual crop, as fractions (0–1) of the original photo's width and height (after EXIF rotation). */
+export interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Smallest crop side, as a fraction of the photo, so a crop can't collapse to nothing. */
+export const MIN_CROP_FRACTION = 0.05;
+
+/** Clamps a crop into the photo and enforces a minimum size. Returns null when it covers the whole photo. */
+export function normalizeCrop(crop: CropRect | null | undefined): CropRect | null {
+  if (!crop) return null;
+  const finite = (n: number, fallback: number) => (Number.isFinite(n) ? n : fallback);
+  const width = Math.min(1, Math.max(MIN_CROP_FRACTION, finite(crop.width, 1)));
+  const height = Math.min(1, Math.max(MIN_CROP_FRACTION, finite(crop.height, 1)));
+  const x = Math.min(1 - width, Math.max(0, finite(crop.x, 0)));
+  const y = Math.min(1 - height, Math.max(0, finite(crop.y, 0)));
+  const full = x < 0.001 && y < 0.001 && width > 0.999 && height > 0.999;
+  return full ? null : { x, y, width, height };
+}
+
+/** Converts a fractional crop into whole pixels inside a (width × height) image, at least 1×1. */
+export function cropToPixels(crop: CropRect, width: number, height: number): { x: number; y: number; width: number; height: number } {
+  const x = Math.min(width - 1, Math.max(0, Math.round(crop.x * width)));
+  const y = Math.min(height - 1, Math.max(0, Math.round(crop.y * height)));
+  return {
+    x,
+    y,
+    width: Math.max(1, Math.min(width - x, Math.round(crop.width * width))),
+    height: Math.max(1, Math.min(height - y, Math.round(crop.height * height))),
+  };
+}
+
 export interface StoredImage {
   id: ImageId;
   /** The photo as imported. Always preserved, so background removal can be redone or undone. */
@@ -95,6 +130,10 @@ export interface StoredImage {
    * not applied (older records have no field). Shown instead of the original when present.
    */
   cutout?: Blob | null;
+  /** Manual crop applied before background removal / thumbnails; null/absent = whole photo. */
+  crop?: CropRect | null;
+  /** JPEG of the cropped photo, stored only when cropped without a cutout. Shown instead of the original. */
+  cropped?: Blob | null;
   /** Small image used in grids: PNG when a cutout exists (keeps transparency), else JPEG. */
   thumbnail: Blob;
   width: number;
@@ -158,4 +197,9 @@ function defaultItemName(draft: ClothingItemDraft): string {
   };
   const base = singular[draft.category];
   return color ? `${color[0]?.toUpperCase()}${color.slice(1)} ${base.toLowerCase()}` : base;
+}
+
+/** The image to show at full size: cutout, else manual crop, else the original. */
+export function displayBlob(image: Pick<StoredImage, 'original' | 'cutout' | 'cropped'>): Blob {
+  return image.cutout ?? image.cropped ?? image.original;
 }

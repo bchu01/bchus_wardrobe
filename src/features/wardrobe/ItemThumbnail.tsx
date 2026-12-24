@@ -1,5 +1,5 @@
 import { BlobImage } from '../../components/BlobImage';
-import type { ImageId } from '../../core/models/clothing';
+import { displayBlob, type ImageId } from '../../core/models/clothing';
 import { useStoredImage } from './hooks';
 import styles from './Wardrobe.module.css';
 
@@ -22,9 +22,9 @@ export function ItemThumbnail({ imageId, alt, variant = 'thumbnail' }: ItemThumb
     );
   }
 
-  const { original, cutout, thumbnail } = image.data;
-  // Prefer the background-removed cutout for full-size display; the original is kept untouched.
-  const blob = variant === 'original' ? (cutout ?? original) : thumbnail;
+  const { cutout, thumbnail } = image.data;
+  // Full-size display shows the cutout or manual crop when there is one; the original is kept untouched.
+  const blob = variant === 'original' ? displayBlob(image.data) : thumbnail;
   return (
     <BlobImage
       key={variant}

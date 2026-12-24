@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, isCategory, normalizeDraft, parseTags, swatchFor, type ClothingItemDraft } from '../src/core/models/clothing';
+import {
+  CATEGORIES,
+  cropToPixels,
+  displayBlob,
+  isCategory,
+  normalizeCrop,
+  normalizeDraft,
+  parseTags,
+  swatchFor,
+  type ClothingItemDraft,
+} from '../src/core/models/clothing';
 import { fitWithin, ImageImportError } from '../src/core/services/imageProcessing';
 
 const draft = (overrides: Partial<ClothingItemDraft> = {}): ClothingItemDraft => ({
@@ -99,5 +109,48 @@ describe('photoFileName', () => {
     expect(photoFileName('Navy Oxford Shirt!', 'image/jpeg')).toBe('navy-oxford-shirt.jpg');
     expect(photoFileName('Tee', 'image/png', '-cutout')).toBe('tee-cutout.png');
     expect(photoFileName('  ', 'image/heic')).toBe('clothing.heic');
+  });
+});
+
+describe('normalizeCrop', () => {
+  it('treats a missing or whole-photo crop as no crop', () => {
+    expect(normalizeCrop(null)).toBeNull();
+    expect(normalizeCrop(undefined)).toBeNull();
+    expect(normalizeCrop({ x: 0, y: 0, width: 1, height: 1 })).toBeNull();
+  });
+
+  it('keeps a valid crop unchanged', () => {
+    expect(normalizeCrop({ x: 0.1, y: 0.2, width: 0.5, height: 0.4 })).toEqual({ x: 0.1, y: 0.2, width: 0.5, height: 0.4 });
+  });
+
+  it('clamps crops that spill outside the photo', () => {
+    const crop = normalizeCrop({ x: 0.8, y: -0.2, width: 0.5, height: 0.5 });
+    expect(crop).toEqual({ x: 0.5, y: 0, width: 0.5, height: 0.5 });
+  });
+
+  it('enforces a minimum size and rejects non-numbers', () => {
+    expect(normalizeCrop({ x: 0.5, y: 0.5, width: 0, height: Number.NaN })).toEqual({ x: 0.5, y: 0, width: 0.05, height: 1 });
+  });
+});
+
+describe('cropToPixels', () => {
+  it('converts fractions into whole pixels inside the image', () => {
+    expect(cropToPixels({ x: 0.25, y: 0.1, width: 0.5, height: 0.8 }, 400, 300)).toEqual({ x: 100, y: 30, width: 200, height: 240 });
+  });
+
+  it('never exceeds the image or returns an empty region', () => {
+    expect(cropToPixels({ x: 0.999, y: 0.999, width: 0.5, height: 0.5 }, 10, 10)).toEqual({ x: 9, y: 9, width: 1, height: 1 });
+    expect(cropToPixels({ x: 0, y: 0, width: 0.001, height: 0.001 }, 10, 10)).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+  });
+});
+
+describe('displayBlob', () => {
+  const original = new Blob(['o']);
+  const cropped = new Blob(['c']);
+  const cutout = new Blob(['x']);
+  it('prefers the cutout, then the manual crop, then the original', () => {
+    expect(displayBlob({ original, cutout, cropped })).toBe(cutout);
+    expect(displayBlob({ original, cutout: null, cropped })).toBe(cropped);
+    expect(displayBlob({ original })).toBe(original);
   });
 });

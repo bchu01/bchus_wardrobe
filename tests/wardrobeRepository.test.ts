@@ -25,6 +25,8 @@ afterEach(async () => {
 const image = (): ProcessedImage => ({
   original: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpeg' }),
   cutout: null,
+  crop: null,
+  cropped: null,
   thumbnail: new Blob([new Uint8Array([5, 6])], { type: 'image/jpeg' }),
   width: 4032,
   height: 3024,

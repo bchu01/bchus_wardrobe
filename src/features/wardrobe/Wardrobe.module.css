@@ -299,6 +299,10 @@
   padding: 8%;
 }
 
+.photoPreview[data-cropped='true'] {
+  object-fit: contain;
+}
+
 .detailImage[data-cutout='true'] {
   padding: var(--space-5);
 }
@@ -359,4 +363,93 @@
   display: block;
   font-size: 14px;
   color: var(--color-text-muted);
+}
+
+/* ---------- Manual crop ---------- */
+.cropper {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+}
+
+.cropFrame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  /* Room for the handles that sit half outside the photo. */
+  margin: 22px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.cropImage {
+  display: block;
+  max-width: calc(100vw - 2 * var(--space-4) - 44px);
+  max-height: 60svh;
+  pointer-events: none;
+}
+
+.cropShadeLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cropShade {
+  position: absolute;
+  /* Dims everything outside the crop. */
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%);
+}
+
+.cropBox {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  cursor: move;
+  touch-action: none;
+}
+
+.cropBox:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* 44px touch targets centred on each corner/edge; the visible mark is drawn by ::after. */
+.cropHandle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  touch-action: none;
+}
+
+.cropHandle::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+}
+
+.cropHandle[data-handle='nw'] { left: 0; top: 0; cursor: nwse-resize; }
+.cropHandle[data-handle='n'] { left: 50%; top: 0; cursor: ns-resize; }
+.cropHandle[data-handle='ne'] { left: 100%; top: 0; cursor: nesw-resize; }
+.cropHandle[data-handle='e'] { left: 100%; top: 50%; cursor: ew-resize; }
+.cropHandle[data-handle='se'] { left: 100%; top: 100%; cursor: nwse-resize; }
+.cropHandle[data-handle='s'] { left: 50%; top: 100%; cursor: ns-resize; }
+.cropHandle[data-handle='sw'] { left: 0; top: 100%; cursor: nesw-resize; }
+.cropHandle[data-handle='w'] { left: 0; top: 50%; cursor: ew-resize; }
+
+.cropHandle:is([data-handle='n'], [data-handle='s'])::after {
+  inset: 18px 8px;
+  border-radius: 3px;
+}
+
+.cropHandle:is([data-handle='e'], [data-handle='w'])::after {
+  inset: 8px 18px;
+  border-radius: 3px;
 }

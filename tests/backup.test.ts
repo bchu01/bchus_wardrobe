@@ -32,6 +32,9 @@ const image = (seed: number): ProcessedImage => ({
   original: new Blob([new Uint8Array([seed, 200, 255, 0, 17])], { type: 'image/jpeg' }),
   // Odd seeds get a background-removed PNG cutout, even ones don't.
   cutout: seed % 2 === 1 ? new Blob([new Uint8Array([137, 80, 78, 71, seed])], { type: 'image/png' }) : null,
+  // Even seeds get a manual crop (stored as a cropped JPEG) instead.
+  crop: seed % 2 === 0 ? { x: 0.1, y: 0.2, width: 0.5, height: 0.6 } : null,
+  cropped: seed % 2 === 0 ? new Blob([new Uint8Array([255, 216, seed])], { type: 'image/jpeg' }) : null,
   thumbnail: new Blob([new Uint8Array([seed, 128])], { type: 'image/jpeg' }),
   width: 400,
   height: 300,
@@ -74,7 +77,11 @@ describe('backup round trip', () => {
     expect(restored.cutout?.type).toBe('image/png');
     if (!restored.cutout) throw new Error('cutout not restored');
     expect(new Uint8Array(await restored.cutout.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71, 1]));
-    expect((await target.wardrobe.getImage(source.shirt.imageId))?.cutout).toBeNull();
+    const shirtImage = await target.wardrobe.getImage(source.shirt.imageId);
+    expect(shirtImage?.cutout).toBeNull();
+    expect(shirtImage?.crop).toEqual({ x: 0.1, y: 0.2, width: 0.5, height: 0.6 });
+    if (!shirtImage?.cropped) throw new Error('cropped photo not restored');
+    expect(new Uint8Array(await shirtImage.cropped.arrayBuffer())).toEqual(new Uint8Array([255, 216, 2]));
   });
 
   it('replaces existing data rather than merging', async () => {
@@ -165,6 +172,26 @@ describe('older backups', () => {
     for (const img of json.images) delete img.cutout;
     const parsed = parseBackup(JSON.stringify(json));
     expect(parsed.images.every((i) => i.cutout === null)).toBe(true);
+  });
+
+  it('accepts photos without crop fields (older backups)', async () => {
+    const source = await seeded();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { images: Record<string, unknown>[] };
+    for (const img of json.images) {
+      delete img.crop;
+      delete img.cropped;
+    }
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.images.every((i) => i.crop === null && i.cropped === null)).toBe(true);
+  });
+
+  it('rejects a photo with an out-of-range crop', async () => {
+    const source = await seeded();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { images: Record<string, unknown>[] };
+    const [img] = json.images;
+    if (!img) throw new Error('no images');
+    img.crop = { x: 0, y: 0, width: 2, height: 0.5 };
+    expect(() => parseBackup(JSON.stringify(json))).toThrow(/photo 1/);
   });
 });
 

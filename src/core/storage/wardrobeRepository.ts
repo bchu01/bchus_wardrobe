@@ -3,6 +3,7 @@ import {
   normalizeDraft,
   type ClothingItem,
   type ClothingItemDraft,
+  type CropRect,
   type ImageId,
   type ItemId,
   type StoredImage,
@@ -13,6 +14,8 @@ import type { WardrobeDatabase } from './database';
 export interface ProcessedImage {
   original: Blob;
   cutout: Blob | null;
+  crop: CropRect | null;
+  cropped: Blob | null;
   thumbnail: Blob;
   width: number;
   height: number;
@@ -66,6 +69,8 @@ export class DexieWardrobeRepository implements WardrobeRepository {
       id: createId(),
       original: image.original,
       cutout: image.cutout,
+      crop: image.crop,
+      cropped: image.cropped,
       thumbnail: image.thumbnail,
       width: image.width,
       height: image.height,

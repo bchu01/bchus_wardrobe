@@ -1,4 +1,4 @@
-import { CATEGORIES, LAYERS, SEASONS, type ClothingItem, type StoredImage } from '../models/clothing';
+import { CATEGORIES, LAYERS, SEASONS, type ClothingItem, type CropRect, type StoredImage } from '../models/clothing';
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
 import type { WardrobeDatabase } from './database';
 
@@ -23,6 +23,9 @@ interface BackupImage {
   original: EncodedBlob;
   /** Optional: absent in backups made before background removal existed. */
   cutout?: EncodedBlob | null;
+  /** Optional: absent in backups made before manual cropping existed. */
+  crop?: CropRect | null;
+  cropped?: EncodedBlob | null;
   thumbnail: EncodedBlob;
 }
 
@@ -80,6 +83,8 @@ async function encodeImage(image: StoredImage): Promise<BackupImage> {
     createdAt: image.createdAt,
     original: await encodeBlob(image.original),
     cutout: image.cutout ? await encodeBlob(image.cutout) : null,
+    crop: image.crop ?? null,
+    cropped: image.cropped ? await encodeBlob(image.cropped) : null,
     thumbnail: await encodeBlob(image.thumbnail),
   };
 }
@@ -195,7 +200,7 @@ function checkItem(value: unknown, index: number): ClothingItem {
 function checkImage(value: unknown, index: number): BackupImage {
   const where = `photo ${index + 1}`;
   if (!isRecord(value)) throw invalid(where);
-  const { id, width, height, createdAt, original, cutout, thumbnail } = value;
+  const { id, width, height, createdAt, original, cutout, crop, cropped, thumbnail } = value;
   if (
     !isString(id) ||
     typeof width !== 'number' ||
@@ -203,11 +208,30 @@ function checkImage(value: unknown, index: number): BackupImage {
     !isString(createdAt) ||
     !isEncodedBlob(original) ||
     !(cutout === undefined || cutout === null || isEncodedBlob(cutout)) ||
+    !(crop === undefined || crop === null || isCropRect(crop)) ||
+    !(cropped === undefined || cropped === null || isEncodedBlob(cropped)) ||
     !isEncodedBlob(thumbnail)
   ) {
     throw invalid(where);
   }
-  return { id, width, height, createdAt, original, cutout: cutout ?? null, thumbnail };
+  return {
+    id,
+    width,
+    height,
+    createdAt,
+    original,
+    cutout: cutout ?? null,
+    crop: crop ?? null,
+    cropped: cropped ?? null,
+    thumbnail,
+  };
+}
+
+function isCropRect(value: unknown): value is CropRect {
+  if (!isRecord(value)) return false;
+  const { x, y, width, height } = value;
+  const inRange = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+  return inRange(x) && inRange(y) && inRange(width) && inRange(height) && width > 0 && height > 0;
 }
 
 function checkOutfit(value: unknown, index: number): Outfit {
@@ -294,6 +318,8 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     createdAt: image.createdAt,
     original: decodeBlob(image.original, `photo ${image.id}`),
     cutout: image.cutout ? decodeBlob(image.cutout, `photo ${image.id}`) : null,
+    crop: image.crop ?? null,
+    cropped: image.cropped ? decodeBlob(image.cropped, `photo ${image.id}`) : null,
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));
 

@@ -1,10 +1,14 @@
 import type { ProcessedImage } from '../storage/wardrobeRepository';
+import { cropToPixels, normalizeCrop, type CropRect } from '../models/clothing';
 import { CUTOUT_FAILURE_MESSAGES, cutOutBackground } from './autoCrop';
 
 export const THUMBNAIL_MAX_EDGE = 480;
 /** Working/output size for background removal; keeps iPhone memory and time reasonable. */
 export const CUTOUT_MAX_EDGE = 1600;
 const THUMBNAIL_QUALITY = 0.82;
+/** Longest edge of the stored cropped JPEG (manual crop without background removal). */
+export const CROPPED_MAX_EDGE = 2048;
+const CROPPED_QUALITY = 0.9;
 
 export class ImageImportError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -16,6 +20,8 @@ export class ImageImportError extends Error {
 export interface ProcessOptions {
   /** Try to remove a plain background and crop to the garment (saved as a transparent PNG). */
   removeBackground: boolean;
+  /** Manual crop to apply first (fractions of the photo). Omit or null for the whole photo. */
+  crop?: CropRect | null;
 }
 
 export interface ProcessResult {
@@ -32,8 +38,8 @@ export function fitWithin(width: number, height: number, maxEdge: number): { wid
 }
 
 /**
- * Turns a photo into what we store: the untouched original, an optional transparent PNG cutout
- * (background removed + cropped), and a small thumbnail made from the cutout when there is one.
+ * Turns a photo into what we store: the untouched original, an optional manual crop, an optional
+ * transparent PNG cutout (background removed + cropped), and a small thumbnail of what is shown.
  * Everything runs on-device; nothing is uploaded.
  */
 export async function processImportedImage(file: Blob, options: ProcessOptions): Promise<ProcessResult> {
@@ -49,16 +55,23 @@ export async function processImportedImage(file: Blob, options: ProcessOptions):
   }
 
   try {
+    const crop = normalizeCrop(options.crop);
+    // The region of the photo we work from: the manual crop, or the whole photo.
+    const region = crop
+      ? cropToPixels(crop, bitmap.width, bitmap.height)
+      : { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
+
     let cutout: Blob | null = null;
+    let cropped: Blob | null = null;
     let cutoutNote: string | null = null;
     let thumbnailSource: CanvasImageSource = bitmap;
-    let sourceSize = { width: bitmap.width, height: bitmap.height };
+    let thumbnailRegion = region;
 
     if (options.removeBackground) {
-      const work = fitWithin(bitmap.width, bitmap.height, CUTOUT_MAX_EDGE);
+      const work = fitWithin(region.width, region.height, CUTOUT_MAX_EDGE);
       const workCanvas = makeCanvas(work.width, work.height);
       const workContext = context2d(workCanvas, { willReadFrequently: true });
-      workContext.drawImage(bitmap, 0, 0, work.width, work.height);
+      drawRegion(workContext, bitmap, region, work);
       const pixels = workContext.getImageData(0, 0, work.width, work.height);
 
       const result = cutOutBackground({ data: pixels.data, width: work.width, height: work.height });
@@ -69,29 +82,54 @@ export async function processImportedImage(file: Blob, options: ProcessOptions):
         context2d(cutCanvas).putImageData(imageData, 0, 0);
         cutout = await canvasToBlob(cutCanvas, 'image/png');
         thumbnailSource = cutCanvas;
-        sourceSize = { width: cutCanvas.width, height: cutCanvas.height };
+        thumbnailRegion = { x: 0, y: 0, width: cutCanvas.width, height: cutCanvas.height };
       } else {
         cutoutNote = CUTOUT_FAILURE_MESSAGES[result.reason];
       }
     }
 
-    const size = fitWithin(sourceSize.width, sourceSize.height, THUMBNAIL_MAX_EDGE);
+    if (crop && !cutout) {
+      const size = fitWithin(region.width, region.height, CROPPED_MAX_EDGE);
+      const cropCanvas = makeCanvas(size.width, size.height);
+      const cropContext = context2d(cropCanvas);
+      cropContext.imageSmoothingQuality = 'high';
+      drawRegion(cropContext, bitmap, region, size);
+      cropped = await canvasToBlob(cropCanvas, 'image/jpeg', CROPPED_QUALITY);
+    }
+
+    const size = fitWithin(thumbnailRegion.width, thumbnailRegion.height, THUMBNAIL_MAX_EDGE);
     const thumbCanvas = makeCanvas(size.width, size.height);
     const thumbContext = context2d(thumbCanvas);
     thumbContext.imageSmoothingQuality = 'high';
-    thumbContext.drawImage(thumbnailSource, 0, 0, size.width, size.height);
+    drawRegion(thumbContext, thumbnailSource, thumbnailRegion, size);
     // PNG keeps the cutout's transparency; plain photos stay compact JPEGs.
     const thumbnail = cutout
       ? await canvasToBlob(thumbCanvas, 'image/png')
       : await canvasToBlob(thumbCanvas, 'image/jpeg', THUMBNAIL_QUALITY);
 
     return {
-      image: { original: file, cutout, thumbnail, width: bitmap.width, height: bitmap.height },
+      image: { original: file, cutout, crop, cropped, thumbnail, width: bitmap.width, height: bitmap.height },
       cutoutNote,
     };
   } finally {
     bitmap.close();
   }
+}
+
+interface Region {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function drawRegion(
+  context: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  region: Region,
+  size: { width: number; height: number },
+) {
+  context.drawImage(source, region.x, region.y, region.width, region.height, 0, 0, size.width, size.height);
 }
 
 function makeCanvas(width: number, height: number): HTMLCanvasElement {

@@ -17,6 +17,7 @@ import {
   parseTags,
   type Category,
   type ClothingItem,
+  type CropRect,
   type ImageId,
   type Layer,
   type Season,
@@ -24,6 +25,7 @@ import {
 import { ImageImportError, processImportedImage } from '../../core/services/imageProcessing';
 import { requestPersistentStorage } from '../../core/services/persistentStorage';
 import { ItemNotFoundError, type ProcessedImage } from '../../core/storage/wardrobeRepository';
+import { CropPhotoSheet } from './CropPhotoSheet';
 import { ItemThumbnail } from './ItemThumbnail';
 import { useStoredImage } from './hooks';
 import styles from './Wardrobe.module.css';
@@ -85,6 +87,12 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
   const removeBg =
     removeBgChoice ?? (photo.status === 'existing' ? Boolean(existingData?.cutout) : readRemoveBackgroundPreference());
   const [cutoutNote, setCutoutNote] = useState<string | null>(null);
+  const [cropping, setCropping] = useState(false);
+  // The untouched original and its current crop: every reprocess starts from these.
+  const originalSource =
+    photo.status === 'ready' ? photo.image.original : photo.status === 'existing' ? existingData?.original : undefined;
+  const currentCrop: CropRect | null =
+    photo.status === 'ready' ? photo.image.crop : photo.status === 'existing' ? (existingData?.crop ?? null) : null;
   const [values, setValues] = useState<FormValues>(item ? valuesFromItem(item) : EMPTY_VALUES);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -98,12 +106,12 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
   const hasPhoto = photo.status === 'ready' || photo.status === 'existing';
   const canSave = hasPhoto && values.category !== null && !saving && (!isEdit || dirty);
 
-  const process = async (source: Blob, removeBackground: boolean) => {
+  const process = async (source: Blob, removeBackground: boolean, crop: CropRect | null) => {
     const previous = photo;
     setPhoto({ status: 'processing' });
     setCutoutNote(null);
     try {
-      const result = await processImportedImage(source, { removeBackground });
+      const result = await processImportedImage(source, { removeBackground, crop });
       setPhoto({ status: 'ready', image: result.image });
       setCutoutNote(result.cutoutNote);
       setDirty(true);
@@ -118,15 +126,19 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     const file = event.target.files?.[0];
     event.target.value = ''; // allow picking the same file again
     if (!file) return; // user cancelled the picker
-    void process(file, removeBg);
+    void process(file, removeBg, null); // a new photo starts uncropped
   };
 
   const toggleRemoveBackground = (enabled: boolean) => {
     setRemoveBgChoice(enabled);
     writeRemoveBackgroundPreference(enabled);
     // Re-run on the untouched original so turning it off restores the full photo.
-    const source = photo.status === 'ready' ? photo.image.original : photo.status === 'existing' ? existingData?.original : undefined;
-    if (source) void process(source, enabled);
+    if (originalSource) void process(originalSource, enabled, currentCrop);
+  };
+
+  const applyCrop = (crop: CropRect | null) => {
+    setCropping(false);
+    if (originalSource) void process(originalSource, removeBg, crop);
   };
 
   const requestClose = () => {
@@ -168,6 +180,16 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     >
       <div className={styles.form}>
         <PhotoPicker photo={photo} alt={values.name || 'Clothing photo'} onFile={handleFile} />
+        {hasPhoto && (
+          <Button
+            variant="secondary"
+            block
+            onClick={() => setCropping(true)}
+            disabled={!originalSource}
+          >
+            {currentCrop ? 'Adjust crop' : 'Crop photo'}
+          </Button>
+        )}
         <label className={styles.switchRow}>
           <input
             type="checkbox"
@@ -179,7 +201,10 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
           />
           <span>
             <span className={styles.switchLabel}>Remove background</span>
-            <span className={styles.switchHint}>Crops to the clothing and saves a transparent PNG. Works best on a plain surface.</span>
+            <span className={styles.switchHint}>
+              Crops to the clothing and saves a transparent PNG. Works best on a plain surface. Use Crop photo first to
+              cut out a busy background.
+            </span>
           </span>
         </label>
         {cutoutNote && <p className={styles.hint}>{cutoutNote}</p>}
@@ -267,6 +292,14 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
         )}
         {hasPhoto && values.category === null && <p className={styles.hint}>Choose a category to save.</p>}
       </div>
+      {cropping && originalSource && (
+        <CropPhotoSheet
+          source={originalSource}
+          initialCrop={currentCrop}
+          onApply={applyCrop}
+          onClose={() => setCropping(false)}
+        />
+      )}
     </Sheet>
   );
 }
@@ -351,10 +384,11 @@ function PhotoPicker({ photo, alt, onFile }: PhotoPickerProps) {
       <div className={styles.photoFrame}>
         {shown.status === 'ready' && (
           <BlobImage
-            blob={shown.image.cutout ?? shown.image.thumbnail}
+            blob={shown.image.cutout ?? shown.image.cropped ?? shown.image.thumbnail}
             alt={alt}
             className={styles.photoPreview}
             data-cutout={shown.image.cutout ? 'true' : undefined}
+            data-cropped={!shown.image.cutout && shown.image.cropped ? 'true' : undefined}
           />
         )}
         {shown.status === 'existing' && <ItemThumbnail imageId={shown.imageId} alt={alt} />}

@@ -25,10 +25,12 @@ export function ItemDetailSheet({ item, onEdit, onClose }: ItemDetailSheetProps)
     try {
       const image = await repository.getImage(item.imageId);
       if (!image) throw new Error('Image missing');
-      // The original photo, plus the background-removed PNG when there is one.
+      // The original photo, plus the background-removed PNG or cropped JPEG when there is one.
       const files = [new File([image.original], photoFileName(item.name, image.original.type), { type: image.original.type })];
       if (image.cutout) {
         files.push(new File([image.cutout], photoFileName(item.name, 'image/png', '-cutout'), { type: 'image/png' }));
+      } else if (image.cropped) {
+        files.push(new File([image.cropped], photoFileName(item.name, 'image/jpeg', '-cropped'), { type: 'image/jpeg' }));
       }
       let result = await deliverFiles(files);
       if (result === 'unsupported') {
