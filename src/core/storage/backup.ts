@@ -1,11 +1,15 @@
 import {
   CATEGORIES,
   LAYERS,
+  MAX_ERASE_SIZE,
+  MAX_ERASE_STROKE_POINTS,
+  MAX_ERASE_STROKES,
   MAX_OUTLINE_POINTS,
   MIN_OUTLINE_POINTS,
   SEASONS,
   type ClothingItem,
   type CropRect,
+  type EraseStroke,
   type OutlinePoint,
   type StoredImage,
 } from '../models/clothing';
@@ -42,6 +46,8 @@ interface BackupImage {
   /** Optional: absent in backups made before traced (freehand) cropping existed. */
   outline?: OutlinePoint[] | null;
   cropped?: EncodedBlob | null;
+  /** Optional: absent in backups made before the eraser existed. */
+  erase?: EraseStroke[] | null;
   thumbnail: EncodedBlob;
 }
 
@@ -134,6 +140,7 @@ async function encodeImage(image: StoredImage): Promise<BackupImage> {
     crop: image.crop ?? null,
     outline: image.outline ?? null,
     cropped: image.cropped ? await encodeBlob(image.cropped) : null,
+    erase: image.erase ?? null,
     thumbnail: await encodeBlob(image.thumbnail),
   };
 }
@@ -277,7 +284,7 @@ function checkItem(value: unknown, index: number): ClothingItem {
 function checkImage(value: unknown, index: number): BackupImage {
   const where = `photo ${index + 1}`;
   if (!isRecord(value)) throw invalid(where);
-  const { id, width, height, createdAt, original, cutout, crop, outline, cropped, thumbnail } = value;
+  const { id, width, height, createdAt, original, cutout, crop, outline, cropped, erase, thumbnail } = value;
   if (
     !isString(id) ||
     typeof width !== 'number' ||
@@ -288,6 +295,7 @@ function checkImage(value: unknown, index: number): BackupImage {
     !(crop === undefined || crop === null || isCropRect(crop)) ||
     !(outline === undefined || outline === null || isOutline(outline)) ||
     !(cropped === undefined || cropped === null || isEncodedBlob(cropped)) ||
+    !(erase === undefined || erase === null || isEraseList(erase)) ||
     !isEncodedBlob(thumbnail)
   ) {
     throw invalid(where);
@@ -302,6 +310,7 @@ function checkImage(value: unknown, index: number): BackupImage {
     crop: crop ?? null,
     outline: outline ? outline.map(({ x, y }) => ({ x, y })) : null,
     cropped: cropped ?? null,
+    erase: erase ? erase.map((stroke) => ({ points: stroke.points.map(({ x, y }) => ({ x, y })), size: stroke.size })) : null,
     thumbnail,
   };
 }
@@ -311,6 +320,26 @@ function isCropRect(value: unknown): value is CropRect {
   const { x, y, width, height } = value;
   const inRange = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
   return inRange(x) && inRange(y) && inRange(width) && inRange(height) && width > 0 && height > 0;
+}
+
+function isEraseList(value: unknown): value is EraseStroke[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= MAX_ERASE_STROKES &&
+    value.every(
+      (stroke: unknown) =>
+        isRecord(stroke) &&
+        typeof stroke.size === 'number' &&
+        Number.isFinite(stroke.size) &&
+        stroke.size > 0 &&
+        stroke.size <= MAX_ERASE_SIZE &&
+        Array.isArray(stroke.points) &&
+        stroke.points.length >= 1 &&
+        stroke.points.length <= MAX_ERASE_STROKE_POINTS &&
+        stroke.points.every((point: unknown) => isRecord(point) && isFraction(point.x) && isFraction(point.y)),
+    )
+  );
 }
 
 function isOutline(value: unknown): value is OutlinePoint[] {
@@ -451,6 +480,7 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     crop: image.crop ?? null,
     outline: image.outline ?? null,
     cropped: image.cropped ? decodeBlob(image.cropped, `photo ${image.id}`) : null,
+    erase: image.erase ?? null,
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));
 

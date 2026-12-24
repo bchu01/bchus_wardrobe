@@ -4,6 +4,7 @@ import {
   type ClothingItem,
   type ClothingItemDraft,
   type CropRect,
+  type EraseStroke,
   type ImageId,
   type ItemId,
   type OutlinePoint,
@@ -18,6 +19,8 @@ export interface ProcessedImage {
   crop: CropRect | null;
   outline: OutlinePoint[] | null;
   cropped: Blob | null;
+  /** Eraser strokes applied to the displayed image; optional so older callers need not set it. */
+  erase?: EraseStroke[] | null;
   thumbnail: Blob;
   width: number;
   height: number;
@@ -74,6 +77,7 @@ export class DexieWardrobeRepository implements WardrobeRepository {
       crop: image.crop,
       outline: image.outline,
       cropped: image.cropped,
+      erase: image.erase ?? null,
       thumbnail: image.thumbnail,
       width: image.width,
       height: image.height,

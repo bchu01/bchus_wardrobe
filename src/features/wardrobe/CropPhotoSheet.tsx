@@ -1,8 +1,17 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
-import { normalizeCrop, normalizeOutline, type CropRect, type OutlinePoint, type PhotoEdit } from '../../core/models/clothing';
+import {
+  MAX_ERASE_STROKES,
+  normalizeCrop,
+  normalizeErase,
+  normalizeOutline,
+  type CropRect,
+  type EraseStroke,
+  type OutlinePoint,
+  type PhotoEdit,
+} from '../../core/models/clothing';
 import {
   FULL_CROP,
   moveCrop,
@@ -11,6 +20,7 @@ import {
   thinPath,
   type CropEdges,
 } from '../../core/services/cropGeometry';
+import { EraseCanvas } from './EraseCanvas';
 import styles from './Wardrobe.module.css';
 
 interface CropPhotoSheetProps {
@@ -18,7 +28,10 @@ interface CropPhotoSheetProps {
   source: Blob;
   initialCrop: CropRect | null;
   initialOutline: OutlinePoint[] | null;
-  /** Receives the chosen box crop or traced outline (both null = whole photo). */
+  initialErase: EraseStroke[] | null;
+  /** Whether background removal will run on Done (it isn't previewed while erasing). */
+  removeBackground: boolean;
+  /** Receives the chosen box crop or traced outline (both null = whole photo) and any erasing. */
   onApply: (edit: PhotoEdit) => void;
   onClose: () => void;
 }
@@ -57,26 +70,53 @@ const FINE_KEY_STEP = 0.005;
 /** Traced points closer together than this (photo fraction) are dropped. */
 const TRACE_MIN_DISTANCE = 0.004;
 
-type CropMode = 'box' | 'trace';
+type CropMode = 'box' | 'trace' | 'erase';
+/** How the photo is cut: the last of Box / Trace the user chose. Erasing applies on top of it. */
+type Shape = 'box' | 'trace';
 
 const MODES: readonly { value: CropMode; label: string }[] = [
   { value: 'box', label: 'Box' },
   { value: 'trace', label: 'Trace' },
+  { value: 'erase', label: 'Erase' },
 ];
 
 const HINTS: Record<CropMode, string> = {
   box: 'Drag the box to move it. Drag a corner or edge to resize.',
   trace: 'Trace around the clothing with your finger. Lift to finish.',
+  erase: 'Brush over anything you don’t want, like a hanger or a hand. It becomes transparent.',
 };
+
+type BrushSize = 'small' | 'medium' | 'large';
+
+/** Brush diameter as a fraction of the visible area's shorter side. */
+const BRUSHES: readonly { value: BrushSize; label: string; fraction: number }[] = [
+  { value: 'small', label: 'S', fraction: 0.03 },
+  { value: 'medium', label: 'M', fraction: 0.07 },
+  { value: 'large', label: 'L', fraction: 0.14 },
+];
+
+const BRUSH_NAMES: Record<BrushSize, string> = { small: 'Small brush', medium: 'Medium brush', large: 'Large brush' };
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 /**
- * Manual crop. Box mode: drag the box to move it, drag its corners/edges to resize.
- * Trace mode: draw around the garment; outside the closed outline is dimmed. Nothing is changed until Done.
+ * Manual crop and eraser. Box mode: drag the box to move it, drag its corners/edges to resize.
+ * Trace mode: draw around the garment; outside the closed outline is dimmed. Erase mode: brush away
+ * unwanted bits of the cropped/traced photo. Nothing is changed until Done.
  */
-export function CropPhotoSheet({ source, initialCrop, initialOutline, onApply, onClose }: CropPhotoSheetProps) {
-  const [mode, setMode] = useState<CropMode>(() => (normalizeOutline(initialOutline) ? 'trace' : 'box'));
+export function CropPhotoSheet({
+  source,
+  initialCrop,
+  initialOutline,
+  initialErase,
+  removeBackground,
+  onApply,
+  onClose,
+}: CropPhotoSheetProps) {
+  const [shape, setShape] = useState<Shape>(() => (normalizeOutline(initialOutline) ? 'trace' : 'box'));
+  const [mode, setMode] = useState<CropMode>(shape);
+  const [strokes, setStrokes] = useState<EraseStroke[]>(() => normalizeErase(initialErase) ?? []);
+  const [brush, setBrush] = useState<BrushSize>('medium');
   const [crop, setCrop] = useState<CropRect>(initialCrop ?? FULL_CROP);
   const [outline, setOutline] = useState<OutlinePoint[] | null>(() => normalizeOutline(initialOutline));
   /** The open path while a finger is down; null when not drawing. */
@@ -87,13 +127,26 @@ export function CropPhotoSheet({ source, initialCrop, initialOutline, onApply, o
   const dragRef = useRef<Drag | null>(null);
   const traceRef = useRef<{ pointerId: number; points: OutlinePoint[] } | null>(null);
 
-  const currentEdit: PhotoEdit = mode === 'trace' ? { crop: null, outline } : { crop: normalizeCrop(crop), outline: null };
+  const erase = normalizeErase(strokes);
+  const normalizedCrop = useMemo(() => normalizeCrop(crop), [crop]);
+  const currentEdit: PhotoEdit =
+    shape === 'trace' ? { crop: null, outline, erase } : { crop: normalizedCrop, outline: null, erase };
   const initialNormalizedOutline = normalizeOutline(initialOutline);
+  const initialNormalizedErase = normalizeErase(initialErase);
   const initialEdit: PhotoEdit = initialNormalizedOutline
-    ? { crop: null, outline: initialNormalizedOutline }
-    : { crop: normalizeCrop(initialCrop), outline: null };
+    ? { crop: null, outline: initialNormalizedOutline, erase: initialNormalizedErase }
+    : { crop: normalizeCrop(initialCrop), outline: null, erase: initialNormalizedErase };
   const changed = JSON.stringify(currentEdit) !== JSON.stringify(initialEdit);
-  const canApply = !loadFailed && (mode === 'box' || outline !== null);
+  const canApply = !loadFailed && (shape === 'box' || outline !== null);
+  const markLoadFailed = useCallback(() => setLoadFailed(true), []);
+  const addStroke = useCallback((stroke: EraseStroke) => {
+    setStrokes((current) => (current.length >= MAX_ERASE_STROKES ? current : [...current, stroke]));
+  }, []);
+
+  const chooseMode = (next: CropMode) => {
+    setMode(next);
+    if (next !== 'erase') setShape(next);
+  };
 
   const framePoint = (event: PointerEvent<Element>): OutlinePoint | null => {
     const frame = frameRef.current;
@@ -182,7 +235,7 @@ export function CropPhotoSheet({ source, initialCrop, initialOutline, onApply, o
   };
 
   const requestClose = () => {
-    if (changed && !window.confirm('Discard this crop?')) return;
+    if (changed && !window.confirm('Discard these photo changes?')) return;
     onClose();
   };
 
@@ -199,7 +252,7 @@ export function CropPhotoSheet({ source, initialCrop, initialOutline, onApply, o
 
   return (
     <Sheet
-      title="Crop photo"
+      title="Crop or erase"
       onRequestClose={requestClose}
       headerAction={
         <Button onClick={() => onApply(currentEdit)} disabled={!canApply}>
@@ -215,17 +268,46 @@ export function CropPhotoSheet({ source, initialCrop, initialOutline, onApply, o
               type="button"
               className={styles.cropMode}
               aria-pressed={mode === m.value}
-              onClick={() => setMode(m.value)}
+              onClick={() => chooseMode(m.value)}
             >
               {m.label}
             </button>
           ))}
         </div>
         <p className={styles.hint}>{HINTS[mode]}</p>
+        {mode === 'erase' && !loadFailed && (
+          <div className={styles.cropModes} role="group" aria-label="Brush size">
+            {BRUSHES.map((b) => (
+              <button
+                key={b.value}
+                type="button"
+                className={styles.brushChip}
+                aria-pressed={brush === b.value}
+                aria-label={BRUSH_NAMES[b.value]}
+                onClick={() => setBrush(b.value)}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )}
         {loadFailed ? (
           <p className={styles.error} role="alert">
             This photo can&rsquo;t be shown for cropping in this browser.
           </p>
+        ) : mode === 'erase' ? (
+          <div className={styles.eraseFrame}>
+            <EraseCanvas
+              source={source}
+              crop={shape === 'box' ? normalizedCrop : null}
+              outline={shape === 'trace' ? outline : null}
+              strokes={strokes}
+              brush={BRUSHES.find((b) => b.value === brush)?.fraction ?? 0.07}
+              canPaint={strokes.length < MAX_ERASE_STROKES}
+              onStroke={addStroke}
+              onLoadError={markLoadFailed}
+            />
+          </div>
         ) : (
           <div className={styles.cropFrame} ref={frameRef}>
             <BlobImage
@@ -302,8 +384,30 @@ export function CropPhotoSheet({ source, initialCrop, initialOutline, onApply, o
             Trace all the way around the clothing.
           </p>
         )}
-        {mode === 'box' ? (
-          <Button variant="ghost" onClick={() => setCrop(FULL_CROP)} disabled={normalizeCrop(crop) === null}>
+        {mode === 'erase' && shape === 'trace' && outline === null && (
+          <p className={styles.hint} role="status">
+            Finish tracing an outline first, or switch to Box.
+          </p>
+        )}
+        {mode === 'erase' && strokes.length >= MAX_ERASE_STROKES && (
+          <p className={styles.hint} role="status">
+            That&rsquo;s the most erasing one photo can hold. Undo a stroke to keep going.
+          </p>
+        )}
+        {mode === 'erase' && removeBackground && (
+          <p className={styles.hint}>Background removal runs when you tap Done; your erasing is applied on top.</p>
+        )}
+        {mode === 'erase' ? (
+          <div className={styles.photoActions}>
+            <Button variant="secondary" onClick={() => setStrokes((s) => s.slice(0, -1))} disabled={strokes.length === 0}>
+              Undo
+            </Button>
+            <Button variant="ghost" onClick={() => setStrokes([])} disabled={strokes.length === 0}>
+              Clear erasing
+            </Button>
+          </div>
+        ) : mode === 'box' ? (
+          <Button variant="ghost" onClick={() => setCrop(FULL_CROP)} disabled={normalizedCrop === null}>
             Reset to whole photo
           </Button>
         ) : (

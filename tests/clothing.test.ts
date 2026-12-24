@@ -4,7 +4,12 @@ import {
   cropToPixels,
   displayBlob,
   hasTransparentDisplay,
+  MAX_ERASE_SIZE,
+  MAX_ERASE_STROKE_POINTS,
+  MAX_ERASE_STROKES,
   MAX_OUTLINE_POINTS,
+  MIN_ERASE_SIZE,
+  normalizeErase,
   normalizeOutline,
   outlineBounds,
   polygonArea,
@@ -205,5 +210,77 @@ describe('traced outlines', () => {
     expect(hasTransparentDisplay({ cutout: blob })).toBe(true);
     expect(hasTransparentDisplay({ cropped: blob, outline: square })).toBe(true);
     expect(hasTransparentDisplay({ cropped: blob, outline: null })).toBe(false);
+  });
+
+  it('reports a transparent display for erased photos', () => {
+    const blob = new Blob(['x']);
+    const erase = [{ points: [{ x: 0.5, y: 0.5 }], size: 0.05 }];
+    expect(hasTransparentDisplay({ cropped: blob, outline: null, erase })).toBe(true);
+    expect(hasTransparentDisplay({ cropped: blob, outline: null, erase: [] })).toBe(false);
+    expect(hasTransparentDisplay({ cropped: null, outline: null, erase })).toBe(false);
+  });
+});
+
+describe('normalizeErase', () => {
+  it('returns null when there is nothing to erase', () => {
+    expect(normalizeErase(null)).toBeNull();
+    expect(normalizeErase(undefined)).toBeNull();
+    expect(normalizeErase([])).toBeNull();
+    expect(normalizeErase([{ points: [], size: 0.05 }])).toBeNull();
+    expect(normalizeErase([{ points: [{ x: Number.NaN, y: 0.2 }], size: 0.05 }])).toBeNull();
+  });
+
+  it('drops strokes with an unusable size and clamps the rest', () => {
+    const p = [{ x: 0.5, y: 0.5 }];
+    expect(normalizeErase([{ points: p, size: 0 }])).toBeNull();
+    expect(normalizeErase([{ points: p, size: Number.POSITIVE_INFINITY }])).toBeNull();
+    expect(normalizeErase([{ points: p, size: 0.0001 }])).toEqual([{ points: p, size: MIN_ERASE_SIZE }]);
+    expect(normalizeErase([{ points: p, size: 3 }])).toEqual([{ points: p, size: MAX_ERASE_SIZE }]);
+  });
+
+  it('clamps points into the photo, drops non-numbers and near-duplicates', () => {
+    const result = normalizeErase([
+      {
+        points: [
+          { x: -0.5, y: 0.2 },
+          { x: 0.0005, y: 0.2 },
+          { x: 0.3, y: Number.NaN },
+          { x: 1.2, y: 1.5 },
+        ],
+        size: 0.05,
+      },
+    ]);
+    expect(result).toEqual([{ points: [{ x: 0, y: 0.2 }, { x: 1, y: 1 }], size: 0.05 }]);
+  });
+
+  it('keeps a single-point dab', () => {
+    expect(normalizeErase([{ points: [{ x: 0.4, y: 0.6 }], size: 0.1 }])).toEqual([
+      { points: [{ x: 0.4, y: 0.6 }], size: 0.1 },
+    ]);
+  });
+
+  it('thins long strokes, keeping both ends', () => {
+    // A zigzag, so no point is close enough to its neighbour to be dropped as a duplicate.
+    const points = Array.from({ length: 3000 }, (_, i) => ({ x: i / 2999, y: i % 2 === 0 ? 0.2 : 0.8 }));
+    const stroke = normalizeErase([{ points, size: 0.05 }])?.[0];
+    expect(stroke?.points.length).toBe(MAX_ERASE_STROKE_POINTS);
+    expect(stroke?.points[0]).toEqual({ x: 0, y: 0.2 });
+    expect(stroke?.points[stroke.points.length - 1]).toEqual({ x: 1, y: 0.8 });
+  });
+
+  it('keeps the end of a slow stroke', () => {
+    const points = Array.from({ length: 50 }, (_, i) => ({ x: 0.5 + i * 0.0003, y: 0.5 }));
+    const stroke = normalizeErase([{ points, size: 0.05 }])?.[0];
+    expect(stroke?.points[stroke.points.length - 1]).toEqual({ x: 0.5 + 49 * 0.0003, y: 0.5 });
+  });
+
+  it('caps the number of strokes, keeping the first ones', () => {
+    const strokes = Array.from({ length: MAX_ERASE_STROKES + 25 }, (_, i) => ({
+      points: [{ x: (i % 100) / 100, y: 0.5 }],
+      size: 0.05,
+    }));
+    const result = normalizeErase(strokes);
+    expect(result?.length).toBe(MAX_ERASE_STROKES);
+    expect(result?.[0]).toEqual(strokes[0]);
   });
 });

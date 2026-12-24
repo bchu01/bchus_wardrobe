@@ -134,6 +134,61 @@ export interface OutlinePoint {
 export interface PhotoEdit {
   crop: CropRect | null;
   outline: OutlinePoint[] | null;
+  /** Areas painted away with the eraser, applied after the crop/trace and background removal. */
+  erase: EraseStroke[] | null;
+}
+
+/**
+ * One eraser stroke: a brushed path that becomes transparent. Points are fractions (0–1) of the
+ * original photo (after EXIF rotation); a single point is a dab. `size` is the brush diameter as a
+ * fraction of the original photo's shorter side.
+ */
+export interface EraseStroke {
+  points: OutlinePoint[];
+  size: number;
+}
+
+/** Limits that keep stored erasing (and backups) small. Extra strokes/points are dropped or thinned. */
+export const MAX_ERASE_STROKES = 200;
+export const MAX_ERASE_STROKE_POINTS = 500;
+export const MIN_ERASE_SIZE = 0.002;
+export const MAX_ERASE_SIZE = 0.5;
+/** Points closer than this (photo fraction) to the previous kept point are dropped. */
+const ERASE_MIN_POINT_DISTANCE = 0.002;
+
+/**
+ * Cleans eraser strokes: clamps points into the photo, drops non-finite values and empty strokes,
+ * thins dense points, clamps the brush size and keeps at most MAX_ERASE_STROKES strokes (the first ones).
+ * Returns null when nothing is left to erase.
+ */
+export function normalizeErase(strokes: readonly EraseStroke[] | null | undefined): EraseStroke[] | null {
+  if (!strokes) return null;
+  const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+  const clean: EraseStroke[] = [];
+  for (const stroke of strokes) {
+    if (clean.length >= MAX_ERASE_STROKES) break;
+    if (!Number.isFinite(stroke.size) || stroke.size <= 0) continue;
+    const size = Math.min(MAX_ERASE_SIZE, Math.max(MIN_ERASE_SIZE, stroke.size));
+    let points: OutlinePoint[] = [];
+    let end: OutlinePoint | null = null;
+    for (const p of stroke.points) {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      end = { x: clamp01(p.x), y: clamp01(p.y) };
+      const last = points[points.length - 1];
+      if (!last || Math.hypot(end.x - last.x, end.y - last.y) >= ERASE_MIN_POINT_DISTANCE) points.push(end);
+    }
+    // Always keep where the stroke ended, even if it was close to the previous kept point.
+    if (end && points[points.length - 1] !== end && points.length > 0) points.push(end);
+    if (points.length > MAX_ERASE_STROKE_POINTS) {
+      const kept = points;
+      const stride = (kept.length - 1) / (MAX_ERASE_STROKE_POINTS - 1);
+      points = Array.from({ length: MAX_ERASE_STROKE_POINTS }, (_, i) => kept[Math.round(i * stride)]).filter(
+        (p): p is OutlinePoint => p !== undefined,
+      );
+    }
+    if (points.length > 0) clean.push({ points, size });
+  }
+  return clean.length > 0 ? clean : null;
 }
 
 /** A traced outline needs at least a triangle; more points than this are thinned out. */
@@ -194,9 +249,14 @@ export interface StoredImage {
   outline?: OutlinePoint[] | null;
   /**
    * The cropped photo, stored only when cropped without a cutout: JPEG for a box crop, transparent
-   * PNG for a traced outline. Shown instead of the original.
+   * PNG for a traced outline or when anything was erased (even without a crop). Shown instead of the original.
    */
   cropped?: Blob | null;
+  /**
+   * Eraser strokes, re-applied from the original on every reprocess (after crop/trace and background
+   * removal); null/absent = nothing erased. The erased result lives in `cutout` or `cropped`.
+   */
+  erase?: EraseStroke[] | null;
   /** Small image used in grids: PNG when a cutout exists (keeps transparency), else JPEG. */
   thumbnail: Blob;
   width: number;
@@ -267,7 +327,7 @@ export function displayBlob(image: Pick<StoredImage, 'original' | 'cutout' | 'cr
   return image.cutout ?? image.cropped ?? image.original;
 }
 
-/** True when the displayed image has a transparent background (auto cutout or traced outline). */
-export function hasTransparentDisplay(image: Pick<StoredImage, 'cutout' | 'cropped' | 'outline'>): boolean {
-  return Boolean(image.cutout) || Boolean(image.outline && image.cropped);
+/** True when the displayed image has a transparent background (auto cutout, traced outline or erased areas). */
+export function hasTransparentDisplay(image: Pick<StoredImage, 'cutout' | 'cropped' | 'outline' | 'erase'>): boolean {
+  return Boolean(image.cutout) || Boolean((image.outline || (image.erase && image.erase.length > 0)) && image.cropped);
 }

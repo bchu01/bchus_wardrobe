@@ -135,6 +135,85 @@ describe('backup round trip', () => {
   });
 });
 
+const eraseStrokes = [
+  {
+    points: [
+      { x: 0.2, y: 0.3 },
+      { x: 0.4, y: 0.35 },
+    ],
+    size: 0.05,
+  },
+  { points: [{ x: 0.8, y: 0.1 }], size: 0.1 },
+];
+
+// An erased photo (no crop): transparent PNG in `cropped`.
+const erasedImage = (): ProcessedImage => ({
+  original: new Blob([new Uint8Array([4, 200, 255, 0, 17])], { type: 'image/jpeg' }),
+  cutout: null,
+  crop: null,
+  outline: null,
+  cropped: new Blob([new Uint8Array([137, 80, 78, 71, 4])], { type: 'image/png' }),
+  erase: eraseStrokes,
+  thumbnail: new Blob([new Uint8Array([4, 128])], { type: 'image/png' }),
+  width: 400,
+  height: 300,
+});
+
+describe('erasing in backups', () => {
+  it('round-trips eraser strokes and the erased PNG', async () => {
+    const source = setup();
+    const tee = await source.wardrobe.addItem(draft('Tee'), erasedImage());
+    const target = setup();
+    await restoreBackup(target.db, parseBackup(JSON.stringify(await createBackup(source.db))));
+
+    const restored = await target.wardrobe.getImage(tee.imageId);
+    expect(restored?.erase).toEqual(eraseStrokes);
+    if (!restored?.cropped) throw new Error('erased photo not restored');
+    expect(restored.cropped.type).toBe('image/png');
+  });
+
+  it('accepts photos without an erase field and restores them as unerased', async () => {
+    const source = await seeded();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { images: Record<string, unknown>[] };
+    for (const img of json.images) delete img.erase;
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.images.every((i) => i.erase === null)).toBe(true);
+    const target = setup();
+    await restoreBackup(target.db, parsed);
+    expect((await target.db.images.toArray()).every((i) => i.erase === null)).toBe(true);
+  });
+
+  it('rejects damaged eraser strokes', async () => {
+    const source = setup();
+    await source.wardrobe.addItem(draft('Tee'), erasedImage());
+    const text = JSON.stringify(await createBackup(source.db));
+    const withErase = (erase: unknown) => {
+      const json = JSON.parse(text) as { images: Record<string, unknown>[] };
+      first(json.images).erase = erase;
+      return JSON.stringify(json);
+    };
+
+    expect(first(parseBackup(withErase(eraseStrokes)).images).erase).toEqual(eraseStrokes);
+    expect(first(parseBackup(withErase(null)).images).erase).toBeNull();
+    const dab = { points: [{ x: 0.5, y: 0.5 }], size: 0.05 };
+    for (const bad of [
+      'nope',
+      [],
+      [{ points: [], size: 0.05 }],
+      [{ points: [{ x: 1.5, y: 0.5 }], size: 0.05 }],
+      [{ points: [{ x: 0.5, y: 'low' }], size: 0.05 }],
+      [{ points: [null], size: 0.05 }],
+      [{ points: [{ x: 0.5, y: 0.5 }], size: 0 }],
+      [{ points: [{ x: 0.5, y: 0.5 }], size: 0.9 }],
+      [{ points: [{ x: 0.5, y: 0.5 }] }],
+      [{ points: Array.from({ length: 501 }, () => ({ x: 0.5, y: 0.5 })), size: 0.05 }],
+      Array.from({ length: 201 }, () => dab),
+    ]) {
+      expect(() => parseBackup(withErase(bad)), JSON.stringify(bad).slice(0, 80)).toThrow(/photo 1/);
+    }
+  });
+});
+
 describe('traced outlines in backups', () => {
   it('round-trips the outline and its transparent PNG', async () => {
     const source = setup();
