@@ -58,6 +58,7 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Manual crop on a synthetic 1200×1600 JPEG: corner drags → Done → preview shows the crop → saved item keeps the 1200×1600 original plus a 598×801 cropped JPEG and the crop rect; Edit shows "Adjust crop"; toggling Remove background keeps the crop.
 - 2026-12-24: Trace crop on a synthetic busy-background 1200×1600 JPEG: traced around the ellipse (synthetic pointer events; `setPointerCapture` stubbed in-page because synthetic pointers can't be captured) → dimmed outside → Done → Remove background switch off+disabled → saved: 648×960 PNG `cropped` with transparent corners, 121-point outline, original kept; grid tile shows the cut-out.
 - 2026-12-24: Insights tab at 375px with 8 synthetic items / 2 outfits: tiles, category/color/season/style bars with percents and swatches, most-used and unused strips render correctly.
+- 2026-12-24: "Revert to original" (shown in the item form when a crop, trace or background removal is applied) reprocessed the traced item back to the untouched photo with background removal off.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)

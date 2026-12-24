@@ -150,6 +150,17 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     if (originalSource) void process(originalSource, removeBg, edit);
   };
 
+  // Something was done to the photo (crop, trace or background removal) that can be undone.
+  const hasCutout = photo.status === 'ready' ? photo.image.cutout !== null : photo.status === 'existing' && Boolean(existingData?.cutout);
+  const isEdited = currentCrop !== null || currentOutline !== null || hasCutout;
+
+  /** Back to the untouched photo: no crop, no trace, no background removal (the saved preference is left alone). */
+  const revertToOriginal = () => {
+    if (!originalSource) return;
+    setRemoveBgChoice(false);
+    void process(originalSource, false, { crop: null, outline: null });
+  };
+
   const requestClose = () => {
     if (saving) return;
     if (dirty && !window.confirm(isEdit ? 'Discard your changes?' : 'Discard this item?')) return;
@@ -190,14 +201,16 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
       <div className={styles.form}>
         <PhotoPicker photo={photo} alt={values.name || 'Clothing photo'} onFile={handleFile} />
         {hasPhoto && (
-          <Button
-            variant="secondary"
-            block
-            onClick={() => setCropping(true)}
-            disabled={!originalSource}
-          >
-            {currentCrop || currentOutline ? 'Adjust crop' : 'Crop photo'}
-          </Button>
+          <div className={isEdited ? styles.photoActions : undefined}>
+            <Button variant="secondary" block onClick={() => setCropping(true)} disabled={!originalSource}>
+              {currentCrop || currentOutline ? 'Adjust crop' : 'Crop photo'}
+            </Button>
+            {isEdited && (
+              <Button variant="secondary" block onClick={revertToOriginal} disabled={!originalSource}>
+                Revert to original
+              </Button>
+            )}
+          </div>
         )}
         <label className={styles.switchRow}>
           <input
