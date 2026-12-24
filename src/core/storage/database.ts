@@ -2,6 +2,7 @@ import { Dexie, type EntityTable } from 'dexie';
 import type { ClothingItem, StoredImage } from '../models/clothing';
 import type { Outfit } from '../models/outfit';
 import type { DayPlan } from '../models/plan';
+import type { InspirationPhoto, StoredStyleProfile } from '../models/styleProfile';
 import type { StylistFeedback } from '../stylist/types';
 
 /**
@@ -17,6 +18,8 @@ export class WardrobeDatabase extends Dexie {
   outfits!: EntityTable<Outfit, 'id'>;
   stylistFeedback!: EntityTable<StylistFeedback, 'id'>;
   plans!: EntityTable<DayPlan, 'date'>;
+  styleProfile!: EntityTable<StoredStyleProfile, 'key'>;
+  inspiration!: EntityTable<InspirationPhoto, 'id'>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -41,6 +44,12 @@ export class WardrobeDatabase extends Dexie {
     // v4 — week planner. One row per local date ('YYYY-MM-DD'); `outfitId` may dangle after an outfit is deleted.
     this.version(4).stores({
       plans: 'date, outfitId, updatedAt',
+    });
+
+    // v5 — "My style": one style-profile row (key 'me') and inspiration photos analysed on device.
+    this.version(5).stores({
+      styleProfile: 'key',
+      inspiration: 'id, createdAt',
     });
   }
 }

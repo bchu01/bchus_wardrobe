@@ -41,6 +41,10 @@ const CHANCE = {
   accessories: { plain: 0.25, preferred: 0.6 },
 } as const;
 
+/** Pick weight multipliers for pieces in the user's avoided / favorite ("My style") colors. */
+const PROFILE_AVOID_PICK_FACTOR = 0.2;
+const PROFILE_LIKE_PICK_FACTOR = 1.4;
+
 /** Pick weight multiplier by formality distance outside the requested range. */
 const FORMALITY_PICK_FACTOR = [1, 0.35, 0.05, 0.02] as const;
 
@@ -274,6 +278,12 @@ function lookGenerator(
       fit *= FORMALITY_PICK_FACTOR[formalityDistance(info.formality, constraints.formality)] ?? 0.02;
     }
     if (info.colors.some((c) => includeColors.has(c))) fit *= 2;
+    // "My style": pick fewer pieces in avoided colors (unless asked for) and more in favorite ones.
+    const profile = prepared.profile;
+    if (profile) {
+      if (info.colors.some((c) => profile.avoid.has(c) && !includeColors.has(c))) fit *= PROFILE_AVOID_PICK_FACTOR;
+      else if (info.colors.some((c) => profile.favorites.has(c) || profile.palette.has(c))) fit *= PROFILE_LIKE_PICK_FACTOR;
+    }
     weights.set(item, 0.05 + fit * fit);
   }
   const preferredSlot = (slot: OutfitSlot) =>

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '../../components/Button';
 import { CATEGORY_LABELS, swatchFor, type Category, type ClothingItem } from '../../core/models/clothing';
 import { pluralize } from '../../core/utils/format';
@@ -7,6 +7,8 @@ import { computeInsights, MISSING_KEY, percentOf, type BreakdownRow, type ItemUs
 import { DEFAULT_RULES } from '../../core/stylist/rules';
 import { DEFAULT_STAPLES } from '../../core/stylist/rules/staples';
 import { useOutfits } from '../outfits/hooks';
+import { useStyleProfile } from '../style-profile/hooks';
+import { MyStyleSheet } from '../style-profile/MyStyleSheet';
 import { ItemThumbnail } from '../wardrobe/ItemThumbnail';
 import { useWardrobeItems } from '../wardrobe/hooks';
 import wardrobeStyles from '../wardrobe/Wardrobe.module.css';
@@ -38,6 +40,7 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
     [items, outfits],
   );
   const failed = items.status === 'error' || outfits.status === 'error';
+  const [myStyleOpen, setMyStyleOpen] = useState(false);
 
   return (
     <section className={wardrobeStyles.screen} aria-labelledby="insights-title">
@@ -87,6 +90,7 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
             />
           </dl>
 
+          <MyStyleCard onOpen={() => setMyStyleOpen(true)} />
           <Breakdown title="Categories" rows={insights.byCategory} />
           {gaps && <PiecesToBuy gaps={gaps} />}
           <Breakdown
@@ -102,6 +106,29 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
           <Unused items={insights.unused} total={insights.totalItems} hasOutfits={insights.totalOutfits > 0} />
         </div>
       )}
+      {myStyleOpen && items.status === 'ready' && (
+        <MyStyleSheet wardrobe={items.data} onClose={() => setMyStyleOpen(false)} />
+      )}
+    </section>
+  );
+}
+
+/** Entry point to "My style": a one-line status and a button. */
+function MyStyleCard({ onOpen }: { onOpen: () => void }) {
+  const { stylistProfile } = useStyleProfile();
+  return (
+    <section className={styles.card} aria-labelledby="insights-my-style">
+      <h2 id="insights-my-style" className={styles.cardTitle}>
+        My style
+      </h2>
+      <p className={styles.note}>
+        {stylistProfile
+          ? 'The stylist is using your style profile.'
+          : 'Take a quick picture survey or add inspiration photos so suggestions fit your taste.'}
+      </p>
+      <Button variant="secondary" onClick={onOpen}>
+        {stylistProfile ? 'Edit my style' : 'Set up my style'}
+      </Button>
     </section>
   );
 }

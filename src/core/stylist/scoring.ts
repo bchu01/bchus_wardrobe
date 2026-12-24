@@ -18,6 +18,7 @@ import type {
   StyleRules,
   StyleWordRule,
   StylistContext,
+  StylistProfile,
 } from './types';
 
 // ---------------------------------------------------------------- Text helpers ----
@@ -407,6 +408,43 @@ export interface PreparedScoring {
   recentKeys: ReadonlySet<string>;
   recentSets: readonly ReadonlySet<ItemId>[];
   ownedCategories: ReadonlySet<Category>;
+  /** The user's "My style" profile, canonicalised; null when they have none. */
+  profile: PreparedProfile | null;
+}
+
+/** "My style" in scoring form. Colors are canonical; avoided colors never count as liked. */
+export interface PreparedProfile {
+  favorites: ReadonlySet<string>;
+  avoid: ReadonlySet<string>;
+  /** Inspiration palette share per canonical color (avoided colors removed). */
+  palette: ReadonlyMap<string, number>;
+  styleWords: readonly StyleWordRule[];
+  formalityLean: Formality | null;
+}
+
+/** Canonicalises the profile against the rules; null when it says nothing. */
+export function prepareProfile(input: StylistProfile | null | undefined, rules: StyleRules): PreparedProfile | null {
+  if (!input) return null;
+  const profile = input.profile;
+  const avoid = new Set((profile?.avoidColors ?? []).map((c) => canonicalColor(rules, c)).filter((c) => c));
+  const favorites = new Set(
+    (profile?.favoriteColors ?? []).map((c) => canonicalColor(rules, c)).filter((c) => c && !avoid.has(c)),
+  );
+  const palette = new Map<string, number>();
+  for (const color of input.palette) {
+    const name = canonicalColor(rules, color.name);
+    if (!name || avoid.has(name) || !(color.share > 0)) continue;
+    palette.set(name, (palette.get(name) ?? 0) + color.share);
+  }
+  const styleWords = (profile?.styleWords ?? []).flatMap((id) => {
+    const rule = rules.styleWords.find((s) => s.id === id);
+    return rule ? [rule] : [];
+  });
+  const formalityLean = profile?.formalityLean ?? null;
+  if (favorites.size === 0 && avoid.size === 0 && palette.size === 0 && styleWords.length === 0 && formalityLean === null) {
+    return null;
+  }
+  return { favorites, avoid, palette, styleWords, formalityLean };
 }
 
 export interface PrepareOptions {
@@ -528,6 +566,7 @@ export function prepareScoring(context: StylistContext, rules: StyleRules, optio
     recentKeys: new Set(context.recent.map(setKey)),
     recentSets: context.recent.map((ids) => new Set(ids)),
     ownedCategories: new Set(context.wardrobe.map((i) => i.category)),
+    profile: prepareProfile(context.profile, rules),
   };
 }
 
@@ -680,14 +719,7 @@ export function scoreOutfit(
   // Style words (minimalist, monochrome…) and requested colors.
   const styleParts: number[] = [];
   for (const rule of styleWords) {
-    const parts: number[] = [];
-    if (rule.preferKeywords.length > 0 || rule.avoidKeywords.length > 0) {
-      parts.push(mean(infos.map((info) => keywordFit(info.words, rule.preferKeywords, rule.avoidKeywords))));
-    }
-    if (rule.preferNeutrals) parts.push(mean(infos.map((info) => (info.neutral ? 1 : 0))));
-    if (rule.monochrome) parts.push(harmony.monochrome ? 1 : 0.3);
-    if (rule.maxPieces !== null) parts.push(items.length <= rule.maxPieces ? 1 : 0.4);
-    const part = parts.length > 0 ? mean(parts) : 1;
+    const part = styleWordFit(rule, infos, harmony, items.length);
     styleParts.push(part);
     if (part >= 0.8) {
       const label = rule.label.toLowerCase();
@@ -718,6 +750,51 @@ export function scoreOutfit(
     components.occasionKeywords = fit;
     const star = items.find((item) => occasion.preferKeywords.some((k) => itemMatches(prepared.info(item).words, k)));
     if (star && fit >= 0.7) reasons.push({ text: `Right for ${occasion.label.toLowerCase()}: ${star.name || 'this piece'}`, strength: 0.55 });
+  }
+
+  // "My style" profile: favorite / inspiration colors, avoided colors, aesthetics and usual formality.
+  // Explicit prompt words win: a color the prompt asks for is never penalised as avoided, prompt style
+  // words replace the profile's, and a prompt formality or occasion replaces the formality lean.
+  let profileFactor = 1;
+  const profile = prepared.profile;
+  if (profile) {
+    const parts: number[] = [];
+    const lookColors = [...new Set(infos.flatMap((info) => info.colors))];
+    const asked = new Set(constraints.includeColors);
+    const avoided = lookColors.filter((c) => profile.avoid.has(c) && !asked.has(c));
+    const liked = lookColors.filter(
+      (c) => !avoided.includes(c) && (profile.favorites.has(c) || (profile.palette.get(c) ?? 0) >= PALETTE_REASON_SHARE),
+    );
+    const hasColorTaste = profile.favorites.size > 0 || profile.avoid.size > 0 || profile.palette.size > 0;
+    if (hasColorTaste && lookColors.length > 0) {
+      if (avoided.length > 0) {
+        parts.push(0);
+        profileFactor = AVOIDED_COLOR_FACTOR;
+      } else {
+        const affinity = mean(
+          lookColors.map((c) => (profile.favorites.has(c) ? 1 : Math.min(1, (profile.palette.get(c) ?? 0) / PALETTE_FULL_SHARE))),
+        );
+        parts.push(0.4 + 0.6 * affinity);
+      }
+    }
+    let bestStyle: { rule: StyleWordRule; fit: number } | null = null;
+    if (styleWords.length === 0) {
+      for (const rule of profile.styleWords) {
+        const fit = styleWordFit(rule, infos, harmony, items.length, false);
+        if (!bestStyle || fit > bestStyle.fit) bestStyle = { rule, fit };
+      }
+      if (bestStyle) parts.push(bestStyle.fit);
+    }
+    if (profile.formalityLean !== null && !constraints.formality && !occasion) {
+      const level = lookFormality(items.map((item, i) => ({ formality: infos[i]?.formality ?? 1, category: item.category })));
+      if (level !== null) parts.push(LEAN_FIT[Math.abs(level - profile.formalityLean)] ?? 0);
+    }
+    if (parts.length > 0) components.profile = mean(parts);
+    if (avoided.length === 0 && liked.length > 0) {
+      reasons.push({ text: `Matches your style: ${listWords(liked.slice(0, 2))}`, strength: 0.72 });
+    } else if (avoided.length === 0 && bestStyle && bestStyle.fit >= 0.8) {
+      reasons.push({ text: `Fits your ${bestStyle.rule.label.toLowerCase()} style`, strength: 0.68 });
+    }
   }
 
   // Feedback: 👍/👎 on Style me suggestions and on tried outfits, plus pairs saved together.
@@ -797,11 +874,38 @@ export function scoreOutfit(
   }
 
   return {
-    score: weightedScore(components, rules.weights) * dislikeFactor,
+    score: weightedScore(components, rules.weights) * dislikeFactor * profileFactor,
     reasons: topReasons(reasons),
     components,
   };
 }
+
+/** How well a look fits one style word (0–1). `withPieceCap` = false ignores the rule's piece cap. */
+function styleWordFit(
+  rule: StyleWordRule,
+  infos: readonly ItemInfo[],
+  harmony: ColorHarmony,
+  pieceCount: number,
+  withPieceCap = true,
+): number {
+  const parts: number[] = [];
+  if (rule.preferKeywords.length > 0 || rule.avoidKeywords.length > 0) {
+    parts.push(mean(infos.map((info) => keywordFit(info.words, rule.preferKeywords, rule.avoidKeywords))));
+  }
+  if (rule.preferNeutrals) parts.push(mean(infos.map((info) => (info.neutral ? 1 : 0))));
+  if (rule.monochrome) parts.push(harmony.monochrome ? 1 : 0.3);
+  if (withPieceCap && rule.maxPieces !== null) parts.push(pieceCount <= rule.maxPieces ? 1 : 0.4);
+  return parts.length > 0 ? mean(parts) : 1;
+}
+
+/** A whole look is scaled by this when it wears a color the user avoids (and the prompt didn't ask for it). */
+export const AVOIDED_COLOR_FACTOR = 0.7;
+/** An inspiration-palette share at which a color counts as fully "yours". */
+const PALETTE_FULL_SHARE = 0.25;
+/** Minimum inspiration-palette share for a color to be named in "Matches your style". */
+const PALETTE_REASON_SHARE = 0.1;
+/** Profile formality fit by distance from the user's usual formality. */
+const LEAN_FIT = [1, 0.6, 0.2, 0] as const;
 
 /** Share of the learned-taste signal per feature (sums to 1). */
 const TASTE_MIX = { items: 0.3, colors: 0.3, styles: 0.2, formality: 0.2 } as const;

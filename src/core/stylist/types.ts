@@ -8,6 +8,7 @@
  */
 import type { Category, ClothingItem, ItemId, Season } from '../models/clothing';
 import type { Outfit } from '../models/outfit';
+import type { PaletteColor, StyleProfile } from '../models/styleProfile';
 
 /** 0 = lounge/athletic, 1 = casual, 2 = smart casual, 3 = formal. */
 export type Formality = 0 | 1 | 2 | 3;
@@ -115,6 +116,8 @@ export interface ScoreWeights {
   occasionKeywords: number;
   feedback: number;
   novelty: number;
+  /** The user's "My style" profile and inspiration palette (applies only when they have one). */
+  profile: number;
 }
 
 export interface StyleSource {
@@ -189,6 +192,15 @@ export interface StylistContext {
   feedback: readonly StylistFeedback[];
   /** Item sets suggested recently in this session, to avoid repeats. */
   recent: readonly (readonly ItemId[])[];
+  /** "My style": survey answers and the inspiration photos' palette. Absent/null = no profile. */
+  profile?: StylistProfile | null;
+}
+
+/** What the stylist knows about the user's taste beyond ratings (see core/models/styleProfile). */
+export interface StylistProfile {
+  profile: StyleProfile | null;
+  /** Combined palette of the inspiration photos (inspirationPalette), largest share first. */
+  palette: readonly PaletteColor[];
 }
 
 export interface Suggestion {

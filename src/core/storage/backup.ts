@@ -15,6 +15,17 @@ import {
 } from '../models/clothing';
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
 import { isDateKey, MAX_PLAN_NOTE_LENGTH, withPlanDefaults, type DayPlan } from '../models/plan';
+import {
+  isStyleFormality,
+  MAX_INSPIRATION_PHOTOS,
+  MAX_PROFILE_COLORS,
+  MAX_PROFILE_STYLE_WORDS,
+  normalizeStyleProfile,
+  STYLE_PROFILE_KEY,
+  type InspirationPhoto,
+  type PaletteColor,
+  type StyleProfile,
+} from '../models/styleProfile';
 import type { StylistFeedback } from '../stylist/types';
 import type { WardrobeDatabase } from './database';
 
@@ -51,6 +62,17 @@ interface BackupImage {
   thumbnail: EncodedBlob;
 }
 
+/** An inspiration photo ("My style"), with its downscaled photo and thumbnail embedded. */
+interface BackupInspiration {
+  id: string;
+  width: number;
+  height: number;
+  createdAt: string;
+  colors: PaletteColor[];
+  photo: EncodedBlob;
+  thumbnail: EncodedBlob;
+}
+
 export interface BackupFile {
   format: typeof BACKUP_FORMAT;
   version: typeof BACKUP_VERSION;
@@ -65,6 +87,10 @@ export interface BackupFile {
    * existed have no `itemIds`; they are read as null.
    */
   plans?: DayPlan[];
+  /** Optional: absent in backups made before "My style" existed (read as no profile). */
+  styleProfile?: StyleProfile | null;
+  /** Optional: absent in backups made before "My style" existed (read as no photos). */
+  inspiration?: BackupInspiration[];
 }
 
 export interface BackupSummary {
@@ -84,15 +110,17 @@ export class BackupValidationError extends Error {
 
 export async function createBackup(db: WardrobeDatabase, now: () => Date = () => new Date()): Promise<BackupFile> {
   // Read everything in one transaction so the snapshot is consistent.
-  const { items, images, outfits, stylistFeedback, plans } = await db.transaction(
+  const { items, images, outfits, stylistFeedback, plans, styleProfile, inspiration } = await db.transaction(
     'r',
-    [db.items, db.images, db.outfits, db.stylistFeedback, db.plans],
+    [db.items, db.images, db.outfits, db.stylistFeedback, db.plans, db.styleProfile, db.inspiration],
     async () => ({
       items: await db.items.toArray(),
       images: await db.images.toArray(),
       outfits: await db.outfits.toArray(),
       stylistFeedback: await db.stylistFeedback.toArray(),
       plans: await db.plans.toArray(),
+      styleProfile: (await db.styleProfile.get(STYLE_PROFILE_KEY)) ?? null,
+      inspiration: await db.inspiration.toArray(),
     }),
   );
 
@@ -105,6 +133,28 @@ export async function createBackup(db: WardrobeDatabase, now: () => Date = () =>
     outfits,
     stylistFeedback,
     plans: exportablePlans(plans.map(withPlanDefaults), outfits, items),
+    styleProfile: styleProfile
+      ? {
+          favoriteColors: styleProfile.favoriteColors,
+          avoidColors: styleProfile.avoidColors,
+          styleWords: styleProfile.styleWords,
+          formalityLean: styleProfile.formalityLean,
+          updatedAt: styleProfile.updatedAt,
+        }
+      : null,
+    inspiration: await Promise.all(inspiration.map(encodeInspiration)),
+  };
+}
+
+async function encodeInspiration(photo: InspirationPhoto): Promise<BackupInspiration> {
+  return {
+    id: photo.id,
+    width: photo.width,
+    height: photo.height,
+    createdAt: photo.createdAt,
+    colors: photo.colors.map(({ name, share }) => ({ name, share })),
+    photo: await encodeBlob(photo.blob),
+    thumbnail: await encodeBlob(photo.thumbnail),
   };
 }
 
@@ -197,6 +247,9 @@ export function parseBackup(text: string): BackupFile {
   if (data.plans !== undefined && !Array.isArray(data.plans)) {
     throw new BackupValidationError('This backup is incomplete.');
   }
+  if (data.inspiration !== undefined && !Array.isArray(data.inspiration)) {
+    throw new BackupValidationError('This backup is incomplete.');
+  }
 
   const images = data.images.map((v, i) => checkImage(v, i));
   const imageIds = new Set(images.map((i) => i.id));
@@ -205,12 +258,16 @@ export function parseBackup(text: string): BackupFile {
   const outfits = data.outfits.map((v, i) => checkOutfit(v, i));
   const stylistFeedback = (data.stylistFeedback ?? []).map((v: unknown, i: number) => checkFeedback(v, i));
   const plans = (data.plans ?? []).map((v: unknown, i: number) => checkPlan(v, i));
+  const styleProfile = data.styleProfile === undefined || data.styleProfile === null ? null : checkStyleProfile(data.styleProfile);
+  const inspiration = (data.inspiration ?? []).map((v: unknown, i: number) => checkInspiration(v, i));
+  if (inspiration.length > MAX_INSPIRATION_PHOTOS) throw new BackupValidationError('This backup has too many inspiration photos.');
 
   assertUnique(items.map((i) => i.id), 'item');
   assertUnique(images.map((i) => i.id), 'photo');
   assertUnique(outfits.map((o) => o.id), 'outfit');
   assertUnique(stylistFeedback.map((f) => f.id), 'stylist feedback');
   assertUnique(plans.map((p) => p.date), 'planned day');
+  assertUnique(inspiration.map((p) => p.id), 'inspiration photo');
   for (const item of items) {
     if (!imageIds.has(item.imageId)) throw new BackupValidationError(`The photo for “${item.name}” is missing from this backup.`);
   }
@@ -238,6 +295,8 @@ export function parseBackup(text: string): BackupFile {
     outfits,
     stylistFeedback,
     plans,
+    styleProfile,
+    inspiration,
   };
 }
 
@@ -437,6 +496,56 @@ function checkPlan(value: unknown, index: number): DayPlan {
   return { date, outfitId, itemIds, note, updatedAt };
 }
 
+function checkStyleProfile(value: unknown): StyleProfile {
+  const where = 'style profile';
+  if (!isRecord(value)) throw invalid(where);
+  const { favoriteColors, avoidColors, styleWords, formalityLean, updatedAt } = value;
+  if (
+    !isStringArray(favoriteColors) ||
+    favoriteColors.length > MAX_PROFILE_COLORS ||
+    !isStringArray(avoidColors) ||
+    avoidColors.length > MAX_PROFILE_COLORS ||
+    !isStringArray(styleWords) ||
+    styleWords.length > MAX_PROFILE_STYLE_WORDS ||
+    !(formalityLean === null || isStyleFormality(formalityLean)) ||
+    !isString(updatedAt)
+  ) {
+    throw invalid(where);
+  }
+  return normalizeStyleProfile({ favoriteColors, avoidColors, styleWords, formalityLean }, updatedAt);
+}
+
+function checkInspiration(value: unknown, index: number): BackupInspiration {
+  const where = `inspiration photo ${index + 1}`;
+  if (!isRecord(value)) throw invalid(where);
+  const { id, width, height, createdAt, colors, photo, thumbnail } = value;
+  if (
+    !isString(id) ||
+    !isPositiveNumber(width) ||
+    !isPositiveNumber(height) ||
+    !isString(createdAt) ||
+    !Array.isArray(colors) ||
+    !colors.every((c: unknown) => isRecord(c) && isString(c.name) && c.name.length > 0 && isFraction(c.share)) ||
+    !isEncodedBlob(photo) ||
+    !isEncodedBlob(thumbnail)
+  ) {
+    throw invalid(where);
+  }
+  return {
+    id,
+    width,
+    height,
+    createdAt,
+    colors: (colors as PaletteColor[]).map(({ name, share }) => ({ name, share })),
+    photo,
+    thumbnail,
+  };
+}
+
+function isPositiveNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 const invalid = (where: string) => new BackupValidationError(`This backup is damaged (${where} is not valid).`);
 
 function assertUnique(ids: string[], label: string) {
@@ -484,13 +593,26 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));
 
-  await db.transaction('rw', [db.items, db.images, db.outfits, db.stylistFeedback, db.plans], async () => {
+  const inspiration: InspirationPhoto[] = (backup.inspiration ?? []).map((photo) => ({
+    id: photo.id,
+    width: photo.width,
+    height: photo.height,
+    createdAt: photo.createdAt,
+    colors: photo.colors,
+    blob: decodeBlob(photo.photo, `inspiration photo ${photo.id}`),
+    thumbnail: decodeBlob(photo.thumbnail, `inspiration photo ${photo.id}`),
+  }));
+
+  const tables = [db.items, db.images, db.outfits, db.stylistFeedback, db.plans, db.styleProfile, db.inspiration];
+  await db.transaction('rw', tables, async () => {
     await Promise.all([
       db.items.clear(),
       db.images.clear(),
       db.outfits.clear(),
       db.stylistFeedback.clear(),
       db.plans.clear(),
+      db.styleProfile.clear(),
+      db.inspiration.clear(),
     ]);
     await db.images.bulkAdd(images);
     await db.items.bulkAdd(backup.items);
@@ -499,6 +621,9 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     await db.stylistFeedback.bulkAdd(backup.stylistFeedback ?? []);
     // Older backups have no plans: restore as empty.
     await db.plans.bulkAdd(backup.plans ?? []);
+    // Older backups have no style profile or inspiration photos: restore as none.
+    if (backup.styleProfile) await db.styleProfile.put({ ...backup.styleProfile, key: STYLE_PROFILE_KEY });
+    await db.inspiration.bulkAdd(inspiration);
   });
   return summarizeBackup(backup);
 }

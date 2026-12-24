@@ -31,6 +31,8 @@ import type {
   StylistRequest,
   StylistResult,
 } from "../../core/stylist/types";
+import { useStyleProfile } from "../style-profile/hooks";
+import { MyStyleSheet } from "../style-profile/MyStyleSheet";
 import { ItemThumbnail } from "../wardrobe/ItemThumbnail";
 import wardrobeStyles from "../wardrobe/Wardrobe.module.css";
 import { OutfitCollage } from "./OutfitCollage";
@@ -94,6 +96,8 @@ export function StyleMeSheet({
   const feedbackRepository = useStylistFeedbackRepository();
   const outfits = useOutfits();
   const stylist = useMemo(() => createRulesStylist(DEFAULT_RULES), []);
+  const { stylistProfile } = useStyleProfile();
+  const [myStyleOpen, setMyStyleOpen] = useState(false);
 
   const [prompt, setPrompt] = useState("");
   const [anchorIds, setAnchorIds] = useState<ItemId[]>([]);
@@ -154,6 +158,7 @@ export function StyleMeSheet({
     savedOutfits,
     feedback,
     recent: recentSets,
+    profile: stylistProfile,
   });
 
   const suggest = async (
@@ -355,6 +360,16 @@ export function StyleMeSheet({
           Suggestions are made on this device from your own wardrobe using style
           rules. Nothing is uploaded.
         </p>
+        <div className={styles.styleAnchorHeader}>
+          <p className={styles.note}>
+            {stylistProfile
+              ? "Using your style profile."
+              : "Tell the stylist your taste for more personal looks."}
+          </p>
+          <Button variant="ghost" onClick={() => setMyStyleOpen(true)}>
+            My style
+          </Button>
+        </div>
         {outfitRatingCount > 0 && (
           <p className={styles.note}>
             Using your {outfitRatingCount} outfit{" "}
@@ -632,6 +647,12 @@ export function StyleMeSheet({
           </p>
         )}
       </div>
+      {myStyleOpen && (
+        <MyStyleSheet
+          wardrobe={wardrobe}
+          onClose={() => setMyStyleOpen(false)}
+        />
+      )}
     </Sheet>
   );
 }

@@ -25,6 +25,7 @@ import {
 import { Sheet } from '../../components/Sheet';
 import { OutfitCollage } from '../outfits/OutfitCollage';
 import { resolvePieces, useOutfits } from '../outfits/hooks';
+import { useStyleProfile } from '../style-profile/hooks';
 import { useWardrobeItems } from '../wardrobe/hooks';
 import wardrobeStyles from '../wardrobe/Wardrobe.module.css';
 import { useTodayKey } from './hooks';
@@ -80,6 +81,7 @@ function planItemIds(plan: DayPlan, outfitsById: ReadonlyMap<OutfitId, Outfit>):
 export function PlanWeekSheet({ days, plans, onClose, onSaved }: PlanWeekSheetProps) {
   const planRepository = usePlanRepository();
   const feedbackRepository = useStylistFeedbackRepository();
+  const { stylistProfile } = useStyleProfile();
   const today = useTodayKey();
   const items = useWardrobeItems();
   const outfits = useOutfits();
@@ -136,7 +138,7 @@ export function PlanWeekSheet({ days, plans, onClose, onSaved }: PlanWeekSheetPr
       return itemIds.length > 0 ? [{ date, itemIds }] : [];
     });
 
-  const context = (): StylistContext => ({ wardrobe, savedOutfits, feedback, recent: [] });
+  const context = (): StylistContext => ({ wardrobe, savedOutfits, feedback, recent: [], profile: stylistProfile });
 
   const ready = items.status === 'ready' && outfits.status === 'ready';
   const loadFailed = items.status === 'error' || outfits.status === 'error';
