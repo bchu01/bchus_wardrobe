@@ -6,6 +6,16 @@ import type { InspirationPhoto, StoredStyleProfile } from '../models/styleProfil
 import type { StylistFeedback } from '../stylist/types';
 
 /**
+ * A device-only setting (e.g. the user's own Anthropic API key). Never exported in backups and never
+ * cleared by a restore: these belong to this device, not to the wardrobe.
+ */
+export interface DeviceSetting {
+  name: string;
+  value: string;
+  updatedAt: string;
+}
+
+/**
  * IndexedDB schema. Every schema change MUST add a new `this.version(n)` block
  * (never edit an existing one) and, where data changes shape, an `.upgrade()`
  * migration. See tests/database.test.ts.
@@ -20,6 +30,7 @@ export class WardrobeDatabase extends Dexie {
   plans!: EntityTable<DayPlan, 'date'>;
   styleProfile!: EntityTable<StoredStyleProfile, 'key'>;
   inspiration!: EntityTable<InspirationPhoto, 'id'>;
+  settings!: EntityTable<DeviceSetting, 'name'>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -50,6 +61,11 @@ export class WardrobeDatabase extends Dexie {
     this.version(5).stores({
       styleProfile: 'key',
       inspiration: 'id, createdAt',
+    });
+
+    // v6 — device-only settings keyed by name (the optional AI analysis API key). Not part of backups.
+    this.version(6).stores({
+      settings: 'name',
     });
   }
 }

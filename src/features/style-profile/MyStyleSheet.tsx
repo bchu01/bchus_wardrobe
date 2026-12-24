@@ -14,6 +14,7 @@ import {
 import { prepareInspirationPhoto, InspirationImportError } from '../../core/services/inspirationImage';
 import { InspirationLimitError } from '../../core/storage/styleProfileRepository';
 import { DEFAULT_RULES } from '../../core/stylist/rules';
+import { AiAnalysisCard } from './AiAnalysisCard';
 import { useStyleProfile } from './hooks';
 import { StyleSurveySheet } from './StyleSurveySheet';
 import styles from './StyleProfile.module.css';
@@ -78,7 +79,7 @@ export function MyStyleSheet({ wardrobe, onClose }: { wardrobe: readonly Clothin
   const reset = async () => {
     if (
       !window.confirm(
-        'Reset your style? This removes your survey answers and inspiration photos from this device. Ratings you gave looks are kept.',
+        'Reset your style? This removes your survey answers, inspiration photos and AI analysis from this device. Ratings you gave looks and your API key are kept.',
       )
     ) {
       return;
@@ -98,8 +99,8 @@ export function MyStyleSheet({ wardrobe, onClose }: { wardrobe: readonly Clothin
     <Sheet title="My style" onRequestClose={onClose} closeLabel="Done">
       <div className={styles.layout}>
         <p className={styles.muted}>
-          Teach the stylist your taste. Your answers and photos stay on this device and are analysed here; nothing is
-          uploaded.
+          Teach the stylist your taste. Your answers and photos stay on this device and are analysed here. Nothing is
+          uploaded unless you choose the optional AI analysis below.
         </p>
         {failed && (
           <p className={styles.error} role="alert">
@@ -190,7 +191,9 @@ export function MyStyleSheet({ wardrobe, onClose }: { wardrobe: readonly Clothin
           )}
         </section>
 
-        {(hasAnswers || photoList.length > 0) && (
+        <AiAnalysisCard profile={answers} photos={photoList} wardrobe={wardrobe} disabled={failed} />
+
+        {(hasAnswers || photoList.length > 0 || answers?.ai) && (
           <section className={styles.section}>
             <div className={styles.actions}>
               <Button variant="danger" onClick={() => void reset()}>

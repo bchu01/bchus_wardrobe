@@ -34,6 +34,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The lazily loaded Anthropic SDK chunk (optional online album analysis) is precached with the rest so app
+        // versions never mix. There is deliberately NO runtimeCaching: the only routes are precache + the navigation
+        // fallback, so API requests to api.anthropic.com always go to the network and are never cached.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
