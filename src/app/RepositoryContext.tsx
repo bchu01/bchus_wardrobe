@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { BackupFile, BackupSummary } from '../core/storage/backup';
 import type { OutfitRepository } from '../core/storage/outfitRepository';
+import type { PlanRepository } from '../core/storage/planRepository';
 import type { StylistFeedbackRepository } from '../core/storage/stylistFeedbackRepository';
 import type { WardrobeRepository } from '../core/storage/wardrobeRepository';
 
@@ -15,6 +16,7 @@ export interface Repositories {
   wardrobe: WardrobeRepository;
   outfits: OutfitRepository;
   stylistFeedback: StylistFeedbackRepository;
+  plans: PlanRepository;
   backup: BackupService;
 }
 
@@ -44,4 +46,8 @@ export function useBackupService(): BackupService {
 
 export function useStylistFeedbackRepository(): StylistFeedbackRepository {
   return useRepositories().stylistFeedback;
+}
+
+export function usePlanRepository(): PlanRepository {
+  return useRepositories().plans;
 }

@@ -1,6 +1,7 @@
 import { Dexie, type EntityTable } from 'dexie';
 import type { ClothingItem, StoredImage } from '../models/clothing';
 import type { Outfit } from '../models/outfit';
+import type { DayPlan } from '../models/plan';
 import type { StylistFeedback } from '../stylist/types';
 
 /**
@@ -15,6 +16,7 @@ export class WardrobeDatabase extends Dexie {
   images!: EntityTable<StoredImage, 'id'>;
   outfits!: EntityTable<Outfit, 'id'>;
   stylistFeedback!: EntityTable<StylistFeedback, 'id'>;
+  plans!: EntityTable<DayPlan, 'date'>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -34,6 +36,11 @@ export class WardrobeDatabase extends Dexie {
     // v3 — smart stylist 👍/👎 feedback. `*itemIds` lets us clean up entries when an item is deleted.
     this.version(3).stores({
       stylistFeedback: 'id, createdAt, *itemIds',
+    });
+
+    // v4 — week planner. One row per local date ('YYYY-MM-DD'); `outfitId` may dangle after an outfit is deleted.
+    this.version(4).stores({
+      plans: 'date, outfitId, updatedAt',
     });
   }
 }

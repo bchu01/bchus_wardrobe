@@ -10,6 +10,7 @@ import {
 } from '../src/core/storage/backup';
 import { WardrobeDatabase } from '../src/core/storage/database';
 import { DexieOutfitRepository } from '../src/core/storage/outfitRepository';
+import { DexiePlanRepository } from '../src/core/storage/planRepository';
 import { DexieStylistFeedbackRepository } from '../src/core/storage/stylistFeedbackRepository';
 import { DexieWardrobeRepository, type ProcessedImage } from '../src/core/storage/wardrobeRepository';
 import { first } from './fixtures';
@@ -26,6 +27,7 @@ function setup() {
     wardrobe: new DexieWardrobeRepository(db),
     outfits: new DexieOutfitRepository(db),
     feedback: new DexieStylistFeedbackRepository(db),
+    plans: new DexiePlanRepository(db),
   };
 }
 
@@ -369,6 +371,79 @@ describe('stylist feedback in backups', () => {
       /duplicate stylist feedback ids/,
     );
     expect(mutate((j) => (j.stylistFeedback = 'nope' as unknown as Record<string, unknown>[]))).toThrow(/incomplete/);
+  });
+});
+
+describe('week plans in backups', () => {
+  async function withPlans() {
+    const ctx = await seeded();
+    const [look] = await ctx.outfits.listOutfits();
+    if (!look) throw new Error('Expected a seeded outfit');
+    await ctx.plans.setPlan('2026-12-24', { outfitId: look.id, note: 'Dinner with Sam' });
+    await ctx.plans.setPlan('2026-12-25', { outfitId: null, note: 'Gym' });
+    return { ...ctx, look };
+  }
+
+  it('round-trips plans and replaces existing plans on restore', async () => {
+    const source = await withPlans();
+    const text = JSON.stringify(await createBackup(source.db));
+    const target = setup();
+    await target.plans.setPlan('2026-12-30', { outfitId: null, note: 'old' });
+
+    await restoreBackup(target.db, parseBackup(text));
+
+    expect(await target.plans.listPlans('2026-01-01', '2027-12-31')).toEqual(
+      await source.plans.listPlans('2026-01-01', '2027-12-31'),
+    );
+  });
+
+  it('exports plans whose outfit was deleted without the dangling reference', async () => {
+    const source = await withPlans();
+    await source.plans.setPlan('2026-12-26', { outfitId: source.look.id, note: '' });
+    await source.outfits.deleteOutfit(source.look.id);
+
+    const backup = await createBackup(source.db);
+
+    expect(backup.plans?.map((p) => [p.date, p.outfitId, p.note])).toEqual([
+      ['2026-12-24', null, 'Dinner with Sam'],
+      ['2026-12-25', null, 'Gym'],
+    ]);
+    expect(() => parseBackup(JSON.stringify(backup))).not.toThrow();
+  });
+
+  it('accepts older backups without a plans field and restores them as empty', async () => {
+    const source = await withPlans();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as Record<string, unknown>;
+    delete json.plans;
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.plans).toEqual([]);
+    const target = setup();
+    await target.plans.setPlan('2026-12-30', { outfitId: null, note: 'old' });
+
+    await restoreBackup(target.db, parsed);
+
+    expect(await target.db.plans.count()).toBe(0);
+  });
+
+  it('rejects damaged plans', async () => {
+    const source = await withPlans();
+    const valid = JSON.stringify(await createBackup(source.db));
+    type Json = Record<string, unknown> & { plans: Record<string, unknown>[] };
+    const mutate = (change: (json: Json) => void) => {
+      const json = JSON.parse(valid) as Json;
+      change(json);
+      return () => parseBackup(JSON.stringify(json));
+    };
+
+    expect(mutate((j) => (first(j.plans).date = '2026-02-30'))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (first(j.plans).date = 'Dec 24'))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (first(j.plans).outfitId = 'ghost'))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (first(j.plans).outfitId = 7))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (first(j.plans).note = null))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => delete first(j.plans).updatedAt)).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => Object.assign(first(j.plans), { outfitId: null, note: ' ' }))).toThrow(/planned day 1/);
+    expect(mutate((j) => (j.plans = [first(j.plans), first(j.plans)]))).toThrow(/duplicate planned day ids/);
+    expect(mutate((j) => (j.plans = 'nope' as unknown as Record<string, unknown>[]))).toThrow(/incomplete/);
   });
 });
 
