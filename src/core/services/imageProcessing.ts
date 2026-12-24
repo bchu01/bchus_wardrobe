@@ -8,6 +8,7 @@ import {
   type OutlinePoint,
 } from '../models/clothing';
 import { CUTOUT_FAILURE_MESSAGES, cutOutBackground } from './autoCrop';
+import { detectColors } from './colorDetection';
 
 export const THUMBNAIL_MAX_EDGE = 480;
 /** Working/output size for background removal; keeps iPhone memory and time reasonable. */
@@ -16,6 +17,8 @@ const THUMBNAIL_QUALITY = 0.82;
 /** Longest edge of the stored cropped JPEG (manual crop without background removal). */
 export const CROPPED_MAX_EDGE = 2048;
 const CROPPED_QUALITY = 0.9;
+/** Long edge of the small copy used for color detection. */
+export const COLOR_DETECTION_MAX_EDGE = 96;
 
 export class ImageImportError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -40,6 +43,8 @@ export interface ProcessResult {
   image: ProcessedImage;
   /** Set when background removal was requested but not applied, explaining why. */
   cutoutNote: string | null;
+  /** Canonical color names detected in the displayed image (empty if none or detection failed). Not stored. */
+  detectedColors: string[];
 }
 
 /** Fits (width, height) inside a square of `maxEdge`, never upscaling. */
@@ -146,6 +151,7 @@ export async function processImportedImage(file: Blob, options: ProcessOptions):
     return {
       image: { original: file, cutout, crop, outline: null, cropped, thumbnail, width: bitmap.width, height: bitmap.height },
       cutoutNote,
+      detectedColors: safeDetectColors(thumbCanvas),
     };
   } finally {
     bitmap.close();
@@ -190,7 +196,45 @@ async function processOutline(file: Blob, bitmap: ImageBitmap, outline: OutlineP
       height: bitmap.height,
     },
     cutoutNote: null,
+    detectedColors: safeDetectColors(thumbCanvas),
   };
+}
+
+/**
+ * Detects colors in the displayed image (the thumbnail canvas already shows exactly that: cutout,
+ * traced outline, crop or whole photo). Detection is a convenience, so failures never fail the import.
+ */
+function safeDetectColors(source: HTMLCanvasElement): string[] {
+  try {
+    return colorsFromSource(source, source.width, source.height);
+  } catch (error) {
+    console.warn('Color detection failed', error);
+    return [];
+  }
+}
+
+function colorsFromSource(source: CanvasImageSource, width: number, height: number): string[] {
+  const size = fitWithin(width, height, COLOR_DETECTION_MAX_EDGE);
+  const canvas = makeCanvas(size.width, size.height);
+  const context = context2d(canvas, { willReadFrequently: true });
+  drawRegion(context, source, { x: 0, y: 0, width, height }, size);
+  const pixels = context.getImageData(0, 0, size.width, size.height);
+  return detectColors({ data: pixels.data, width: size.width, height: size.height }).map((c) => c.name);
+}
+
+/** Detects the colors of an already stored image (e.g. its display blob). Throws if it can't be read. */
+export async function detectColorsFromBlob(blob: Blob): Promise<string[]> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  } catch (cause) {
+    throw new ImageImportError('This photo could not be read.', { cause });
+  }
+  try {
+    return colorsFromSource(bitmap, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
 }
 
 export interface Region {
