@@ -194,6 +194,7 @@ export function StyleAnalysisSheet({
             <div role="status" aria-live="polite">
               <p className={styles.text}>{progressText(step.progress, step.stopping)}</p>
             </div>
+            <ElapsedTime />
             {step.progress && (
               <progress
                 className={styles.meter}
@@ -204,7 +205,7 @@ export function StyleAnalysisSheet({
             )}
             <p className={styles.muted}>
               {isLocal
-                ? 'Your computer is working on it. This can take several minutes. Keep the app open.'
+                ? 'Your computer is working on it: about a minute per part. Keep the app open and the screen on — locking the phone stops the analysis.'
                 : 'This can take a minute or two. Keep the app open.'}
             </p>
             <div className={styles.actions}>
@@ -245,6 +246,22 @@ export function StyleAnalysisSheet({
         )}
       </div>
     </Sheet>
+  );
+}
+
+/** Seconds since the run started, so a long wait between progress steps still visibly ticks. */
+function ElapsedTime() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const minutes = Math.floor(seconds / 60);
+  return (
+    <p className={styles.muted} aria-hidden="true">
+      Working for {minutes}:{String(seconds % 60).padStart(2, '0')}
+    </p>
   );
 }
 

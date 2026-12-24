@@ -4,10 +4,14 @@ import {
   cleanLocalAiUrl,
   createOllamaStyleAnalysisClient,
   InvalidLocalAiUrlError,
+  LOCAL_MAX_REPLY_TOKENS,
   LOCAL_PHOTOS_PER_REQUEST,
+  LOCAL_REPLY_SCHEMA,
   readOllamaReply,
 } from '../src/core/styleAnalysis/ollamaClient';
 import { chunkEvenly } from '../src/core/styleAnalysis/run';
+import { STYLE_ANALYSIS_REPLY_SCHEMA } from '../src/core/styleAnalysis/prompt';
+import { AI_ANALYSIS_LIMITS } from '../src/core/models/styleProfile';
 import { StyleAnalysisError } from '../src/core/styleAnalysis/types';
 import { ANALYSIS_PROVIDER_SETTING, DexieSettingsRepository } from '../src/core/storage/settingsRepository';
 import { WardrobeDatabase } from '../src/core/storage/database';
@@ -64,11 +68,24 @@ describe('Ollama client', () => {
     expect(call?.url).toBe('https://mac.ts.net/api/chat');
     expect(call?.body.model).toBe('qwen2.5vl:7b');
     expect(call?.body.stream).toBe(false);
-    expect(call?.body.format).toMatchObject({ type: 'object' });
+    // A bounded schema plus a token cap: small local models can otherwise repeat list items until the context fills.
+    expect(call?.body.format).toEqual(LOCAL_REPLY_SCHEMA);
+    expect(call?.body.options).toMatchObject({ num_predict: LOCAL_MAX_REPLY_TOKENS });
     expect(call?.body.messages).toEqual([
       { role: 'system', content: 'SYSTEM' },
       { role: 'user', content: 'TEXT', images: ['AAAA'] },
     ]);
+  });
+
+  it('bounds every list and text in the local reply schema to the analysis limits', () => {
+    expect(Object.keys(LOCAL_REPLY_SCHEMA.properties)).toEqual(Object.keys(STYLE_ANALYSIS_REPLY_SCHEMA.properties));
+    const p = LOCAL_REPLY_SCHEMA.properties;
+    expect(p.summary.maxLength).toBe(AI_ANALYSIS_LIMITS.summary);
+    expect(p.keywords.maxItems).toBe(AI_ANALYSIS_LIMITS.keywords);
+    expect(p.formulas.maxItems).toBe(AI_ANALYSIS_LIMITS.formulas);
+    expect(p.formulas.items.properties.description.maxLength).toBe(AI_ANALYSIS_LIMITS.formulaDescription);
+    expect(p.shoppingList.maxItems).toBe(AI_ANALYSIS_LIMITS.shoppingList);
+    expect(p.shoppingList.items.properties.reason.maxLength).toBe(AI_ANALYSIS_LIMITS.suggestionReason);
   });
 
   it('maps failures to friendly errors', async () => {

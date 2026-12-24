@@ -6,7 +6,7 @@
  * Uses Ollama's native chat API with `format` set to the reply JSON schema, so the model's output is constrained
  * to the same shape the Claude client returns; replies are validated by normalizeChunkReply like any other.
  */
-import { STYLE_ANALYSIS_REPLY_SCHEMA } from './prompt';
+import { AI_ANALYSIS_LIMITS as L } from '../models/styleProfile';
 import { StyleAnalysisError, type StyleAnalysisClient, type StyleAnalysisRequest } from './types';
 
 /** Suggested vision model (about 6 GB). Any Ollama vision model works. */
@@ -16,6 +16,63 @@ export const LOCAL_PHOTOS_PER_REQUEST = 4;
 /** Context window requested from Ollama (each 1024px photo is roughly 1–1.5k tokens). */
 const LOCAL_CONTEXT_TOKENS = 16384;
 const MAX_URL_LENGTH = 300;
+/**
+ * Hard cap on reply length. A full reply is ~1–2k tokens; small local models can otherwise get stuck repeating list
+ * items until the context window fills (seen with qwen2.5vl:7b: 10k+ tokens, ~5 minutes, then a cut-off reply).
+ */
+export const LOCAL_MAX_REPLY_TOKENS = 3072;
+
+const list = (maxItems: number, maxLength: number) =>
+  ({ type: 'array', maxItems, items: { type: 'string', maxLength } }) as const;
+const text = (maxLength: number) => ({ type: 'string', maxLength }) as const;
+
+/**
+ * The reply schema with size bounds (from AI_ANALYSIS_LIMITS). Ollama compiles `format` into a grammar, so these
+ * bounds make a runaway reply impossible rather than merely discouraged. Same shape as STYLE_ANALYSIS_REPLY_SCHEMA.
+ */
+export const LOCAL_REPLY_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: text(L.summary),
+    styleWords: list(L.styleWords, L.keywordLength),
+    colors: list(L.colors, L.keywordLength),
+    keywords: list(L.keywords, L.keywordLength),
+    formalityLean: { type: ['integer', 'null'] },
+    formulas: {
+      type: 'array',
+      maxItems: L.formulas,
+      items: {
+        type: 'object',
+        properties: {
+          name: text(L.formulaName),
+          description: text(L.formulaDescription),
+          pieceKeywords: list(L.pieceKeywords, L.keywordLength),
+          ownedItemIds: list(L.ownedItemIds, L.keywordLength),
+        },
+        required: ['name', 'description', 'pieceKeywords', 'ownedItemIds'],
+        additionalProperties: false,
+      },
+    },
+    shoppingList: {
+      type: 'array',
+      maxItems: L.shoppingList,
+      items: {
+        type: 'object',
+        properties: {
+          name: text(L.suggestionName),
+          category: text(L.keywordLength),
+          color: { type: ['string', 'null'], maxLength: L.keywordLength },
+          reason: text(L.suggestionReason),
+          pairsWithItemIds: list(L.pairsWithItemIds, L.keywordLength),
+        },
+        required: ['name', 'category', 'color', 'reason', 'pairsWithItemIds'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['summary', 'styleWords', 'colors', 'keywords', 'formalityLean', 'formulas', 'shoppingList'],
+  additionalProperties: false,
+} as const;
 
 export class InvalidLocalAiUrlError extends Error {
   constructor() {
@@ -94,8 +151,13 @@ export function createOllamaStyleAnalysisClient(
           body: JSON.stringify({
             model: config.model,
             stream: false,
-            format: STYLE_ANALYSIS_REPLY_SCHEMA,
-            options: { num_ctx: LOCAL_CONTEXT_TOKENS, temperature: 0.2 },
+            format: LOCAL_REPLY_SCHEMA,
+            options: {
+              num_ctx: LOCAL_CONTEXT_TOKENS,
+              num_predict: LOCAL_MAX_REPLY_TOKENS,
+              temperature: 0.2,
+              repeat_penalty: 1.1,
+            },
             messages: [
               { role: 'system', content: request.system },
               { role: 'user', content: request.text, images: request.images.map((image) => image.data) },
