@@ -147,3 +147,4 @@ Append dated entries only for meaningful decisions that change product behavior,
 - 2026-12-24: "Pieces to buy next" uses a separate versioned staples catalog (staples.json) and only counts combinations with owned items; no shopping links or network.
 - 2026-12-24: Outfit ratings reuse the stylistFeedback table (prompt marker `outfit:<id>`), so no schema/backup change; worn-outfit ratings count double and decay with a 90-day half-life.
 - 2026-12-24: Dexie schema is now v4 (plans). Backup format stays version 1 with optional additive fields (stylistFeedback, plans).
+- 2026-12-24: "Plan my week" fills a week's chosen days with styled looks stored directly on the day plan (`DayPlan.itemIds`) instead of creating saved outfits, so the Outfits list isn't flooded; the user can promote a day with "Save as outfit". Already-planned days are kept unless the user chooses Replace. Variety rules relax gracefully for small wardrobes rather than failing.

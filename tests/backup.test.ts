@@ -447,6 +447,78 @@ describe('week plans in backups', () => {
   });
 });
 
+describe('styled looks in backups', () => {
+  async function withLooks() {
+    const ctx = await seeded();
+    await ctx.plans.setPlan('2026-12-21', { outfitId: null, itemIds: [ctx.tee.id, ctx.shirt.id], note: '' });
+    await ctx.plans.setPlan('2026-12-22', { outfitId: null, itemIds: [ctx.shirt.id], note: 'Brunch' });
+    await ctx.plans.setPlan('2026-12-23', { outfitId: null, itemIds: [ctx.tee.id], note: '' });
+    return ctx;
+  }
+
+  it('round-trips styled looks', async () => {
+    const source = await withLooks();
+    const text = JSON.stringify(await createBackup(source.db));
+    const target = setup();
+
+    await restoreBackup(target.db, parseBackup(text));
+
+    const restored = await target.plans.listPlans('2026-01-01', '2027-12-31');
+    expect(restored).toEqual(await source.plans.listPlans('2026-01-01', '2027-12-31'));
+    expect(restored.map((p) => p.itemIds)).toEqual([[source.tee.id, source.shirt.id], [source.shirt.id], [source.tee.id]]);
+  });
+
+  it('exports looks without deleted items; emptied looks keep their note or are dropped', async () => {
+    const source = await withLooks();
+    await source.wardrobe.deleteItem(source.shirt.id);
+
+    const backup = await createBackup(source.db);
+
+    expect(backup.plans?.map((p) => [p.date, p.itemIds, p.note])).toEqual([
+      ['2026-12-21', [source.tee.id], ''],
+      ['2026-12-22', null, 'Brunch'],
+      ['2026-12-23', [source.tee.id], ''],
+    ]);
+    expect(() => parseBackup(JSON.stringify(backup))).not.toThrow();
+  });
+
+  it('accepts plans from backups made before styled looks existed', async () => {
+    const source = await withLooks();
+    await source.plans.setPlan('2026-12-24', { outfitId: null, note: 'Gym' });
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { plans: Record<string, unknown>[] };
+    json.plans = json.plans.filter((p) => p.itemIds === null);
+    for (const plan of json.plans) delete plan.itemIds;
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.plans?.map((p) => [p.date, p.itemIds, p.note])).toEqual([['2026-12-24', null, 'Gym']]);
+
+    const target = setup();
+    await restoreBackup(target.db, parsed);
+    expect(await target.plans.listPlans('2026-12-24', '2026-12-24')).toMatchObject([{ itemIds: null, note: 'Gym' }]);
+  });
+
+  it('rejects damaged styled looks', async () => {
+    const source = await withLooks();
+    const valid = JSON.stringify(await createBackup(source.db));
+    type Json = Record<string, unknown> & { plans: Record<string, unknown>[] };
+    const mutate = (change: (json: Json) => void) => {
+      const json = JSON.parse(valid) as Json;
+      change(json);
+      return () => parseBackup(JSON.stringify(json));
+    };
+    const look = (j: Json) => first(j.plans);
+
+    expect(mutate((j) => (look(j).itemIds = ['ghost']))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (look(j).itemIds = []))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (look(j).itemIds = [source.tee.id, source.tee.id]))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (look(j).itemIds = [7]))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (look(j).itemIds = 'tee'))).toThrow(/planned day 1 is not valid/);
+    expect(mutate((j) => (look(j).outfitId = first(j.outfits as { id: string }[]).id))).toThrow(
+      /planned day 1 is not valid/,
+    );
+    expect(mutate(() => undefined)).not.toThrow();
+  });
+});
+
 describe('backupFileName', () => {
   it('is dated', () => {
     expect(backupFileName(new Date('2026-12-18T10:00:00Z'))).toBe('wardrobe-backup-2026-12-18.json');

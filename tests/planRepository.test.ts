@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { WardrobeDatabase } from '../src/core/storage/database';
 import { DexieOutfitRepository } from '../src/core/storage/outfitRepository';
-import { DexiePlanRepository, InvalidPlanError, UnknownOutfitError } from '../src/core/storage/planRepository';
-import type { DayPlan } from '../src/core/models/plan';
+import {
+  DexiePlanRepository,
+  InvalidPlanError,
+  UnknownOutfitError,
+  UnknownPlanItemsError,
+} from '../src/core/storage/planRepository';
+import type { DayPlan, StoredDayPlan } from '../src/core/models/plan';
+import { makeItem } from './fixtures';
 
 const openDatabases: WardrobeDatabase[] = [];
 let counter = 0;
@@ -33,6 +39,7 @@ describe('DexiePlanRepository', () => {
     expect(replaced).toEqual({
       date: '2026-12-21',
       outfitId: look.id,
+      itemIds: null,
       note: 'Dinner with Sam',
       updatedAt: '2026-12-24T09:00:00.000Z',
     } satisfies DayPlan);
@@ -83,6 +90,104 @@ describe('DexiePlanRepository', () => {
     await waitFor(() => seen.some((p) => p.length === 1));
     subscription.unsubscribe();
     expect(seen[0]).toEqual([]);
+  });
+});
+
+describe('DexiePlanRepository styled looks', () => {
+  async function withItems() {
+    const ctx = await setup();
+    await ctx.db.items.bulkPut([makeItem({ id: 'tee' }), makeItem({ id: 'jeans' }), makeItem({ id: 'boots' })]);
+    return ctx;
+  }
+
+  it('sets a styled look (deduped) and replaces it with an outfit or another look', async () => {
+    const { plans, look } = await withItems();
+    const set = await plans.setPlan('2026-12-21', { outfitId: null, itemIds: ['tee', 'jeans', 'tee'], note: ' Work ' });
+    expect(set).toEqual({
+      date: '2026-12-21',
+      outfitId: null,
+      itemIds: ['tee', 'jeans'],
+      note: 'Work',
+      updatedAt: '2026-12-24T09:00:00.000Z',
+    } satisfies DayPlan);
+
+    await plans.setPlan('2026-12-21', { outfitId: null, itemIds: ['boots'], note: '' });
+    expect(await plans.listPlans('2026-12-21', '2026-12-21')).toMatchObject([{ itemIds: ['boots'], outfitId: null }]);
+
+    await plans.setPlan('2026-12-21', { outfitId: look.id, note: '' });
+    expect(await plans.listPlans('2026-12-21', '2026-12-21')).toMatchObject([{ itemIds: null, outfitId: look.id }]);
+  });
+
+  it('rejects an outfit together with a styled look, empty looks and unknown items without writing', async () => {
+    const { plans, db, look } = await withItems();
+    await expect(plans.setPlan('2026-12-21', { outfitId: look.id, itemIds: ['tee'], note: '' })).rejects.toBeInstanceOf(
+      InvalidPlanError,
+    );
+    await expect(plans.setPlan('2026-12-21', { outfitId: null, itemIds: [], note: 'x' })).rejects.toBeInstanceOf(
+      InvalidPlanError,
+    );
+    const unknown = plans.setPlan('2026-12-21', { outfitId: null, itemIds: ['tee', 'ghost'], note: '' });
+    await expect(unknown).rejects.toBeInstanceOf(UnknownPlanItemsError);
+    await expect(unknown).rejects.toMatchObject({ missingIds: ['ghost'] });
+    expect(await db.plans.count()).toBe(0);
+  });
+
+  it('keeps a styled look whose items were deleted, ids as stored', async () => {
+    const { plans, db } = await withItems();
+    await plans.setPlan('2026-12-22', { outfitId: null, itemIds: ['tee', 'jeans'], note: '' });
+    await db.items.delete('tee');
+    expect(await plans.listPlans('2026-12-22', '2026-12-22')).toMatchObject([{ itemIds: ['tee', 'jeans'] }]);
+  });
+
+  it('reads older records without itemIds as having no styled look', async () => {
+    const { plans, db, look } = await withItems();
+    const legacy: StoredDayPlan = { date: '2026-12-23', outfitId: look.id, note: 'old', updatedAt: '2026-01-01T00:00:00Z' };
+    // Simulates a row written before styled looks existed.
+    await db.plans.put(legacy as DayPlan);
+    expect(await plans.listPlans('2026-12-23', '2026-12-23')).toEqual([{ ...legacy, itemIds: null }]);
+  });
+
+  it('setPlans writes several days at once, including clears', async () => {
+    const { plans, look } = await withItems();
+    await plans.setPlan('2026-12-23', { outfitId: null, note: 'to be cleared' });
+    await plans.setPlans([
+      { date: '2026-12-21', input: { outfitId: null, itemIds: ['tee', 'jeans'], note: '' } },
+      { date: '2026-12-22', input: { outfitId: look.id, note: 'Office' } },
+      { date: '2026-12-23', input: { outfitId: null, itemIds: null, note: '' } },
+    ]);
+    const week = await plans.listPlans('2026-12-21', '2026-12-27');
+    expect(week.map((p) => [p.date, p.outfitId, p.itemIds, p.note])).toEqual([
+      ['2026-12-21', null, ['tee', 'jeans'], ''],
+      ['2026-12-22', look.id, null, 'Office'],
+    ]);
+  });
+
+  it('setPlans is all-or-nothing when one entry is invalid', async () => {
+    const { plans, db, look } = await withItems();
+    await plans.setPlan('2026-12-25', { outfitId: null, note: 'keep me' });
+    const before = await db.plans.toArray();
+
+    await expect(
+      plans.setPlans([
+        { date: '2026-12-21', input: { outfitId: null, itemIds: ['tee'], note: '' } },
+        { date: '2026-12-25', input: { outfitId: look.id, note: '' } },
+        { date: '2026-12-22', input: { outfitId: null, itemIds: ['ghost'], note: '' } },
+      ]),
+    ).rejects.toBeInstanceOf(UnknownPlanItemsError);
+    await expect(
+      plans.setPlans([
+        { date: '2026-12-21', input: { outfitId: null, itemIds: ['tee'], note: '' } },
+        { date: '2026-12-21', input: { outfitId: null, itemIds: ['jeans'], note: '' } },
+      ]),
+    ).rejects.toBeInstanceOf(InvalidPlanError);
+    await expect(
+      plans.setPlans([
+        { date: '2026-12-21', input: { outfitId: null, itemIds: ['tee'], note: '' } },
+        { date: 'nope', input: { outfitId: null, note: 'x' } },
+      ]),
+    ).rejects.toBeInstanceOf(InvalidPlanError);
+
+    expect(await db.plans.toArray()).toEqual(before);
   });
 });
 

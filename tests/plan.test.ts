@@ -6,10 +6,13 @@ import {
   fromDateKey,
   fullDayLabel,
   isDateKey,
+  longWeekday,
   normalizePlanNote,
   toLocalDateKey,
+  uniqueItemIds,
   weekDays,
   weekRangeLabel,
+  withPlanDefaults,
   MAX_PLAN_NOTE_LENGTH,
 } from '../src/core/models/plan';
 
@@ -112,5 +115,21 @@ describe('normalizePlanNote', () => {
   it('trims and caps notes', () => {
     expect(normalizePlanNote('  Dinner with Sam  ')).toBe('Dinner with Sam');
     expect(normalizePlanNote('x'.repeat(500))).toHaveLength(MAX_PLAN_NOTE_LENGTH);
+  });
+});
+
+describe('styled look helpers', () => {
+  it('dedupes item ids keeping order', () => {
+    expect(uniqueItemIds(['a', 'b', 'a', 'c', 'b'])).toEqual(['a', 'b', 'c']);
+  });
+
+  it('defaults itemIds to null for older plans and keeps existing ones', () => {
+    const base = { date: '2026-12-24', outfitId: null, note: 'x', updatedAt: '2026-12-24T00:00:00Z' };
+    expect(withPlanDefaults(base).itemIds).toBeNull();
+    expect(withPlanDefaults({ ...base, itemIds: ['a'] }).itemIds).toEqual(['a']);
+  });
+
+  it('names the full weekday', () => {
+    expect(longWeekday('2026-12-28')).toBe('Monday');
   });
 });

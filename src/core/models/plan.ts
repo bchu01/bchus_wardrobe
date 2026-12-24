@@ -1,9 +1,13 @@
+import type { ItemId } from './clothing';
 import type { OutfitId } from './outfit';
 
 /** A local calendar date, 'YYYY-MM-DD'. Always derived from local (not UTC) date parts. */
 export type DateKey = string;
 
-/** The outfit (and/or a short note) planned for one day. One record per day; `date` is the primary key. */
+/**
+ * What is planned for one day: a saved outfit OR a styled look (a set of wardrobe item ids that is not a saved
+ * outfit), never both, and/or a short note. One record per day; `date` is the primary key.
+ */
 export interface DayPlan {
   date: DateKey;
   /**
@@ -11,8 +15,27 @@ export interface DayPlan {
    * readers must handle a missing outfit, e.g. by offering to clear the plan.
    */
   outfitId: OutfitId | null;
+  /**
+   * A styled look: unique wardrobe item ids, never empty when set. Like `outfitId`, items may be deleted after the
+   * plan is made (item deletion does not touch plans); readers must skip ids that no longer resolve. Absent in
+   * records stored before styled looks existed: read those through `withPlanDefaults`.
+   */
+  itemIds: ItemId[] | null;
   note: string;
   updatedAt: string;
+}
+
+/** A plan as it may be stored by older versions of the app (before styled looks). */
+export type StoredDayPlan = Omit<DayPlan, 'itemIds'> & { itemIds?: ItemId[] | null };
+
+/** Fills fields missing from older stored plans. */
+export function withPlanDefaults(plan: StoredDayPlan): DayPlan {
+  return { ...plan, itemIds: plan.itemIds ?? null };
+}
+
+/** Removes duplicate item ids, keeping first-seen order. */
+export function uniqueItemIds(itemIds: readonly ItemId[]): ItemId[] {
+  return [...new Set(itemIds)];
 }
 
 export const MAX_PLAN_NOTE_LENGTH = 120;
@@ -83,6 +106,11 @@ export function dayLabel(key: DateKey, todayKey: DateKey): string {
 export function fullDayLabel(key: DateKey): string {
   const date = fromDateKey(key);
   return `${weekdayName(date)}, ${monthName(date)} ${date.getDate()}`;
+}
+
+/** "Monday" */
+export function longWeekday(key: DateKey): string {
+  return weekdayName(fromDateKey(key));
 }
 
 /** "Mon" */

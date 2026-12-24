@@ -10,7 +10,7 @@ import {
   type StoredImage,
 } from '../models/clothing';
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
-import { isDateKey, MAX_PLAN_NOTE_LENGTH, type DayPlan } from '../models/plan';
+import { isDateKey, MAX_PLAN_NOTE_LENGTH, withPlanDefaults, type DayPlan } from '../models/plan';
 import type { StylistFeedback } from '../stylist/types';
 import type { WardrobeDatabase } from './database';
 
@@ -54,7 +54,10 @@ export interface BackupFile {
   outfits: Outfit[];
   /** Optional: absent in backups made before the smart stylist stored feedback. */
   stylistFeedback?: StylistFeedback[];
-  /** Optional: absent in backups made before the week planner existed. */
+  /**
+   * Optional: absent in backups made before the week planner existed. Plans in backups made before styled looks
+   * existed have no `itemIds`; they are read as null.
+   */
   plans?: DayPlan[];
 }
 
@@ -95,19 +98,24 @@ export async function createBackup(db: WardrobeDatabase, now: () => Date = () =>
     images: await Promise.all(images.map(encodeImage)),
     outfits,
     stylistFeedback,
-    plans: exportablePlans(plans, outfits),
+    plans: exportablePlans(plans.map(withPlanDefaults), outfits, items),
   };
 }
 
 /**
- * Plans may point at outfits deleted since they were made. A backup only holds valid references, so those plans
- * lose their outfit (keeping any note) or are dropped when nothing else is left.
+ * Plans may point at outfits or items deleted since they were made. A backup only holds valid references, so those
+ * plans lose their outfit / missing items (a styled look with no items left becomes null), keeping any note, or are
+ * dropped when nothing else is left.
  */
-function exportablePlans(plans: DayPlan[], outfits: Outfit[]): DayPlan[] {
+function exportablePlans(plans: DayPlan[], outfits: Outfit[], items: ClothingItem[]): DayPlan[] {
   const outfitIds = new Set(outfits.map((o) => o.id));
+  const itemIds = new Set(items.map((i) => i.id));
   return plans.flatMap((plan) => {
-    if (plan.outfitId === null || outfitIds.has(plan.outfitId)) return [plan];
-    return plan.note ? [{ ...plan, outfitId: null }] : [];
+    const outfitId = plan.outfitId !== null && outfitIds.has(plan.outfitId) ? plan.outfitId : null;
+    const kept = plan.itemIds?.filter((id) => itemIds.has(id)) ?? [];
+    const lookIds = kept.length > 0 ? kept : null;
+    if (outfitId === null && lookIds === null && !plan.note) return [];
+    return [{ ...plan, outfitId, itemIds: lookIds }];
   });
 }
 
@@ -211,6 +219,7 @@ export function parseBackup(text: string): BackupFile {
   const outfitIds = new Set(outfits.map((o) => o.id));
   plans.forEach((plan, i) => {
     if (plan.outfitId !== null && !outfitIds.has(plan.outfitId)) throw invalid(`planned day ${i + 1}`);
+    if (plan.itemIds?.some((id) => !itemIds.has(id))) throw invalid(`planned day ${i + 1}`);
   });
 
   return {
@@ -378,18 +387,25 @@ function checkFeedback(value: unknown, index: number): StylistFeedback {
 function checkPlan(value: unknown, index: number): DayPlan {
   const where = `planned day ${index + 1}`;
   if (!isRecord(value)) throw invalid(where);
-  const { date, outfitId, note, updatedAt } = value;
+  const { date, outfitId, itemIds: rawItemIds, note, updatedAt } = value;
+  // Optional: absent in plans made before styled looks existed.
+  const itemIds = rawItemIds === undefined ? null : rawItemIds;
   if (
     !isDateKey(date) ||
     !(outfitId === null || isString(outfitId)) ||
+    !(
+      itemIds === null ||
+      (isStringArray(itemIds) && itemIds.length > 0 && new Set(itemIds).size === itemIds.length)
+    ) ||
+    (outfitId !== null && itemIds !== null) ||
     !isString(note) ||
     note.length > MAX_PLAN_NOTE_LENGTH ||
-    (outfitId === null && note.trim() === '') ||
+    (outfitId === null && itemIds === null && note.trim() === '') ||
     !isString(updatedAt)
   ) {
     throw invalid(where);
   }
-  return { date, outfitId, note, updatedAt };
+  return { date, outfitId, itemIds, note, updatedAt };
 }
 
 const invalid = (where: string) => new BackupValidationError(`This backup is damaged (${where} is not valid).`);

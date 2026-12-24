@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { usePlanRepository } from '../../app/RepositoryContext';
+import { useOutfitRepository, usePlanRepository } from '../../app/RepositoryContext';
 import { Button } from '../../components/Button';
 import type { ClothingItem, ItemId } from '../../core/models/clothing';
 import type { Outfit, OutfitId } from '../../core/models/outfit';
@@ -8,6 +8,7 @@ import {
   dayLabel,
   fromDateKey,
   fullDayLabel,
+  longWeekday,
   monthDay,
   shortWeekday,
   weekDays,
@@ -20,15 +21,19 @@ import { resolvePieces, useOutfits } from '../outfits/hooks';
 import { useWardrobeItems } from '../wardrobe/hooks';
 import wardrobeStyles from '../wardrobe/Wardrobe.module.css';
 import { PlanOutfitSheet } from './PlanOutfitSheet';
+import { PlanWeekSheet } from './PlanWeekSheet';
 import { usePlans, useTodayKey } from './hooks';
 import styles from './Plan.module.css';
 
-/** Assign saved outfits to the days of a week. Local-only; no reminders. */
+/** Assign saved outfits or styled looks to the days of a week. Local-only; no reminders. */
 export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
   const repository = usePlanRepository();
+  const outfitRepository = useOutfitRepository();
   const today = useTodayKey();
   const [weekOffset, setWeekOffset] = useState(0);
   const [editing, setEditing] = useState<DateKey | null>(null);
+  const [planningWeek, setPlanningWeek] = useState(false);
+  const [savingLook, setSavingLook] = useState<DateKey | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const days = useMemo(() => weekDays(addDays(fromDateKey(today), weekOffset * 7)), [today, weekOffset]);
@@ -55,6 +60,9 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
   const failed = plans.status === 'error' || outfits.status === 'error' || items.status === 'error';
   const ready = plans.status === 'ready' && outfits.status === 'ready' && items.status === 'ready';
   const outfitList = outfits.status === 'ready' ? outfits.data : [];
+  const hasItems = items.status === 'ready' && items.data.length > 0;
+  // Styled looks only need wardrobe items, so the week is usable with items even before any outfit is saved.
+  const showWeek = ready && (outfitList.length > 0 || hasItems);
   const editingPlan = editing ? plansByDate.get(editing) : undefined;
 
   const clear = async (date: DateKey) => {
@@ -64,6 +72,29 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
     } catch (error) {
       console.error('Failed to clear plan', error);
       setActionError(`The plan for ${fullDayLabel(date)} couldn’t be cleared. Please try again.`);
+    }
+  };
+
+  /** Turns a day's styled look into a saved outfit and points the plan at it. */
+  const saveLookAsOutfit = async (plan: DayPlan) => {
+    if (!plan.itemIds || savingLook) return;
+    const itemIds = plan.itemIds.filter((id) => itemsById.has(id));
+    if (itemIds.length === 0) return;
+    setActionError(null);
+    setSavingLook(plan.date);
+    try {
+      const outfit = await outfitRepository.createOutfit({
+        name: `${longWeekday(plan.date)} look`,
+        itemIds,
+        tags: ['planned'],
+        notes: plan.note,
+      });
+      await repository.setPlan(plan.date, { outfitId: outfit.id, note: plan.note });
+    } catch (error) {
+      console.error('Failed to save styled look as an outfit', error);
+      setActionError(`The look for ${fullDayLabel(plan.date)} couldn’t be saved as an outfit. Please try again.`);
+    } finally {
+      setSavingLook(null);
     }
   };
 
@@ -78,6 +109,11 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
             {weekRangeLabel(days)}
           </p>
         </div>
+        {showWeek && hasItems && (
+          <Button onClick={() => setPlanningWeek(true)} aria-label={`Plan my week, ${weekRangeLabel(days)}`}>
+            Plan my week
+          </Button>
+        )}
       </header>
 
       {!ready && !failed && <p className={wardrobeStyles.message}>Loading your week…</p>}
@@ -90,7 +126,7 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
         </div>
       )}
 
-      {ready && outfitList.length === 0 && (
+      {ready && !showWeek && (
         <div className={wardrobeStyles.empty}>
           <h2 className={wardrobeStyles.emptyTitle}>Save an outfit first</h2>
           <p className={wardrobeStyles.emptyText}>
@@ -100,7 +136,7 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
         </div>
       )}
 
-      {ready && outfitList.length > 0 && (
+      {showWeek && (
         <>
           <nav className={styles.weekNav} aria-label="Week">
             <button
@@ -139,8 +175,11 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
                   plan={plansByDate.get(date)}
                   outfitsById={outfitsById}
                   itemsById={itemsById}
+                  canPickOutfit={outfitList.length > 0}
+                  savingLook={savingLook === date}
                   onPlan={() => setEditing(date)}
                   onClear={() => void clear(date)}
+                  onSaveLook={(plan) => void saveLookAsOutfit(plan)}
                 />
               </li>
             ))}
@@ -163,6 +202,15 @@ export function PlanScreen({ onGoToOutfits }: { onGoToOutfits: () => void }) {
           onClose={() => setEditing(null)}
         />
       )}
+
+      {planningWeek && showWeek && (
+        <PlanWeekSheet
+          days={days}
+          plans={plans.status === 'ready' ? plans.data : []}
+          onClose={() => setPlanningWeek(false)}
+          onSaved={() => setPlanningWeek(false)}
+        />
+      )}
     </section>
   );
 }
@@ -173,16 +221,34 @@ interface DayCardProps {
   plan: DayPlan | undefined;
   outfitsById: ReadonlyMap<OutfitId, Outfit>;
   itemsById: ReadonlyMap<ItemId, ClothingItem>;
+  /** False when there are no saved outfits to pick from (the outfit picker would be empty). */
+  canPickOutfit: boolean;
+  savingLook: boolean;
   onPlan: () => void;
   onClear: () => void;
+  onSaveLook: (plan: DayPlan) => void;
 }
 
-function DayCard({ date, today, plan, outfitsById, itemsById, onPlan, onClear }: DayCardProps) {
+function DayCard({
+  date,
+  today,
+  plan,
+  outfitsById,
+  itemsById,
+  canPickOutfit,
+  savingLook,
+  onPlan,
+  onClear,
+  onSaveLook,
+}: DayCardProps) {
   const name = fullDayLabel(date);
   const label = dayLabel(date, today);
   const relative = label === 'Today' || label === 'Tomorrow' || label === 'Yesterday';
   const outfit = plan?.outfitId ? outfitsById.get(plan.outfitId) : undefined;
   const deleted = Boolean(plan?.outfitId) && !outfit;
+  const lookPieces = plan?.itemIds ? resolvePieces(plan.itemIds, itemsById) : null;
+  const lookGone = lookPieces !== null && lookPieces.length === 0;
+  const planned = outfit !== undefined || deleted || lookPieces !== null;
   const headingId = `plan-day-${date}`;
 
   return (
@@ -216,23 +282,55 @@ function DayCard({ date, today, plan, outfitsById, itemsById, onPlan, onClear }:
             {plan?.note && <span className={styles.note}>{plan.note}</span>}
           </div>
         )}
-        {plan && !plan.outfitId && plan.note && <span className={styles.note}>{plan.note}</span>}
+        {lookPieces !== null && !lookGone && (
+          <div className={styles.planned}>
+            <div className={styles.plannedCollage}>
+              <OutfitCollage pieces={lookPieces} />
+            </div>
+            <div className={styles.plannedText}>
+              <span className={styles.outfitName}>Styled look</span>
+              <span className={styles.lookPieces}>{lookPieces.map((p) => p.name).join(' · ')}</span>
+              {plan?.note && <span className={styles.note}>{plan.note}</span>}
+            </div>
+          </div>
+        )}
+        {lookGone && (
+          <div className={styles.plannedText}>
+            <span className={styles.deleted}>Pieces were deleted</span>
+            {plan?.note && <span className={styles.note}>{plan.note}</span>}
+          </div>
+        )}
+        {plan && !planned && plan.note && <span className={styles.note}>{plan.note}</span>}
 
         <div className={styles.dayActions}>
-          {outfit || deleted ? (
+          {plan && lookPieces !== null && !lookGone && (
+            <Button
+              variant="secondary"
+              onClick={() => onSaveLook(plan)}
+              disabled={savingLook}
+              aria-label={`Save the styled look for ${name} as an outfit`}
+            >
+              {savingLook ? 'Saving…' : 'Save as outfit'}
+            </Button>
+          )}
+          {planned ? (
             <>
-              <Button variant="secondary" onClick={onPlan} aria-label={`Change the outfit for ${name}`}>
-                Change
-              </Button>
+              {canPickOutfit && !lookGone && (
+                <Button variant="secondary" onClick={onPlan} aria-label={`Change the outfit for ${name}`}>
+                  Change
+                </Button>
+              )}
               <Button variant="ghost" onClick={onClear} aria-label={`Clear the plan for ${name}`}>
                 Clear
               </Button>
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={onPlan} aria-label={`Plan an outfit for ${name}`}>
-                Plan an outfit
-              </Button>
+              {canPickOutfit && (
+                <Button variant="secondary" onClick={onPlan} aria-label={`Plan an outfit for ${name}`}>
+                  Plan an outfit
+                </Button>
+              )}
               {plan && (
                 <Button variant="ghost" onClick={onClear} aria-label={`Clear the note for ${name}`}>
                   Clear

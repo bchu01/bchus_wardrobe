@@ -31,6 +31,7 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - Color detection: `src/core/services/colorDetection.ts` (pure CIELAB classification to the 18 swatch names; ignores transparent pixels / border background; ≥12% share, max 3). `processImportedImage` returns `detectedColors` (not stored); `detectColorsFromBlob` for saved items. Item form auto-fills colors when untouched, otherwise offers "Use these"; "Detect from photo" when editing.
   - Pieces to buy next: `src/core/stylist/rules/staples.json` (34 staples, versioned, validated by `staples.ts`) + `src/core/services/wardrobeGaps.ts` (`findWardrobeGaps`: skips owned staples, counts new valid core outfits (top+bottoms(+shoes)) per staple, add-ons weighted 0.3; samples ≤40 per category on big wardrobes). Card in Insights after Categories.
   - Week planner: `src/core/models/plan.ts` (local date keys, week helpers), Dexie **v4** `plans: 'date, outfitId, updatedAt'`, `src/core/storage/planRepository.ts` (`setPlan` returns null when the plan is emptied; unknown outfits rejected; deleted outfits shown as "Outfit was deleted"), optional `plans` in backups (export nulls plans pointing at deleted outfits). `src/features/plan/` Plan tab (week nav, 7 day cards, picker sheet with note).
+  - Plan my week (2026-12-24): `src/core/stylist/weekPlanner.ts` (`planWeek`/`restyleDay` over `suggestOutfits` with week variety levels: tops/bottoms ≤2 uses, others ≤4, no same top/bottoms on adjacent days, no repeats; relaxes step by step for small wardrobes with one note). `DayPlan.itemIds` (styled look, non-indexed, no Dexie bump; old records read as null; outfit and look are mutually exclusive), `setPlans` (atomic multi-day write), backup validates `itemIds` and drops deleted items on export. `src/features/plan/PlanWeekSheet.tsx` (pick days + per-day occasion chips, keep/replace planned days, preview with Restyle/Remove, Save). Day cards show styled looks with "Save as outfit" (creates "<Weekday> look", tag `planned`).
   - Tried-outfit ratings: stored in `stylistFeedback` with prompt `outfit:<id>` (`src/core/stylist/feedbackSignals.ts`); `rateOutfit` / `listOutfitRatings` on the feedback repository. Scoring learns items, pairs, colors, styles and formality from ratings; tried ratings ×2; 90-day half-life; looks ≥75% like a 👎 look are penalised. UI: "Tried it?" 👍/👎 in outfit detail, badges on cards, "Using your N outfit ratings" in Style me.
   - `src/core/services/shareFiles.ts` — `deliverFiles` (share sheet → Photos/Files, else single-file download), `photoFileName`.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
@@ -69,12 +70,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: "Revert to original" (shown in the item form when a crop, trace or background removal is applied) reprocessed the traced item back to the untouched photo with background removal off.
 - 2026-12-24: Style me (synthetic test wardrobe, 375px): "Dinner" → 3 looks with reasons and notes; "office look no red" excluded the red top; 👍 stored in `stylistFeedback`; Replace on the only coat reported nothing else fits; Build around a top → every look included it; Save opened the new outfit (tag `styled`, note with the prompt).
 - 2026-12-24 (fresh browser profile, synthetic items, 375px): color detection filled "Navy" for a navy shirt on beige (background ignored); Insights "Pieces to buy next" with 6 items and no shoes → white sneakers / brown leather shoes (+6 outfits) first, with pairing thumbnails; Plan tab → planned today with a note, Change/Clear shown; 👍 on an outfit → badge on card and "Using your 1 outfit rating." in Style me.
+- 2026-12-24: Plan my week (375px, synthetic items): sheet kept today's planned outfit, styled 3 days with reasons, Restyle changed Sunday, Save filled the day cards as styled looks, Save as outfit created "Friday look" and linked the day.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 25 files, 266 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
+- `npm test` → 23 test files, 292 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
 - `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -94,12 +96,12 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 
 - Trace and crop handles not tested with a real finger on iPhone (trace tested with synthetic pointer events only); crop is free-form (no aspect presets or rotation).
 - Collage dragging not tested with real touch on iPhone; pieces without cutouts render as rectangles that overlap.
-- Color detection, gaps counting and rating weights are tuned only on synthetic data; real-photo accuracy (warm whites vs cream, dark navy vs black) unverified. Plans referencing a deleted outfit stay until cleared. Colors like denim/camel/charcoal show the neutral "unknown" swatch dot.
+- Color detection, gaps counting and rating weights are tuned only on synthetic data; real-photo accuracy (warm whites vs cream, dark navy vs black) unverified. Plans referencing a deleted outfit stay until cleared. Week planner variety tuned only on synthetic wardrobes; "Save as outfit" is two writes (if the second fails, a retry makes a duplicate outfit). Colors like denim/camel/charcoal show the neutral "unknown" swatch dot.
 - Stylist quality depends on item metadata (colors/styles/names); items without colors are ignored for harmony. Not tested on iPhone or with real photos/wardrobes. Rules are not yet user-importable in-app (edit the JSON + rebuild).
 - Generator is random rules only (no learning from feedback); color scoring is a simple neutral/non-neutral heuristic.
 
 ## Single best next task
-User to try the four new features on the iPhone with real clothes. Then candidates from the idea list: wear tracking ("Wore it today", last worn, cost per wear), laundry mode (exclude items from stylist/generator), "Style this piece" shortcut from item detail, personal style preferences (favourite / never colours and items) feeding the stylist, backup reminders. Phase 3 step 2 (optional local-model provider) per `docs/ai-styling-research.md`.
+User to try the new features (incl. Plan my week) on the iPhone with real clothes. Then candidates from the idea list: wear tracking ("Wore it today", last worn, cost per wear), laundry mode (exclude items from stylist/generator), "Style this piece" shortcut from item detail, personal style preferences (favourite / never colours and items) feeding the stylist, backup reminders. Phase 3 step 2 (optional local-model provider) per `docs/ai-styling-research.md`.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).
