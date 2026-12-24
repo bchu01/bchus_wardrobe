@@ -117,3 +117,56 @@ export function isEmptyStyleProfile(profile: StyleProfile | null): boolean {
 export function emptyStyleProfile(updatedAt: string): StyleProfile {
   return { favoriteColors: [], avoidColors: [], styleWords: [], formalityLean: null, updatedAt };
 }
+
+/* ---------- One-time online AI analysis of the style album (opt-in) ---------- */
+
+/**
+ * Result of the optional, user-triggered online analysis of the inspiration album. Produced once per
+ * run (never in the background) and stored with the profile, so every later suggestion works offline.
+ * Item ids are validated against the real wardrobe before storing; unknown ids are dropped.
+ */
+export interface AiStyleAnalysis {
+  /** ISO time the analysis ran. */
+  analyzedAt: string;
+  /** Model id that produced it, e.g. "claude-opus-5-6". */
+  model: string;
+  /** How many album photos were sent. */
+  photoCount: number;
+  /** 1–3 sentence description of the user's style, in plain words. */
+  summary: string;
+  /** Aesthetic ids from the style rules' `styleWords` that fit the album (known ids only). */
+  styleWords: string[];
+  /** Canonical color names (COLOR_SWATCHES keys), most characteristic first. */
+  colors: string[];
+  /** Short lowercase garment / silhouette / fabric keywords seen often, e.g. "wide-leg", "linen", "loafers". */
+  keywords: string[];
+  formalityLean: StyleFormality | null;
+  /** Recurring outfit recipes, e.g. "fitted knit + wide-leg trousers + loafers". */
+  formulas: AiOutfitFormula[];
+  /** Pieces worth buying that fit the album and pair with what the user owns. */
+  shoppingList: AiShoppingSuggestion[];
+}
+
+export interface AiOutfitFormula {
+  /** Short name, e.g. "Relaxed tailoring". */
+  name: string;
+  /** Plain-words recipe, e.g. "Cream knit, wide-leg trousers, brown loafers". */
+  description: string;
+  /** Keywords per piece used to match owned items offline, e.g. ["knit", "wide-leg", "loafers"]. */
+  pieceKeywords: string[];
+  /** Owned items (real ids) that already fit this formula. */
+  ownedItemIds: string[];
+}
+
+export interface AiShoppingSuggestion {
+  /** e.g. "Brown suede loafers". */
+  name: string;
+  /** A wardrobe Category value (tops, bottoms, outerwear, shoes, hats, belts, accessories, other). */
+  category: string;
+  /** Canonical color name or null. */
+  color: string | null;
+  /** Why it fits the album, one sentence. */
+  reason: string;
+  /** Owned items (real ids) it would pair with. */
+  pairsWithItemIds: string[];
+}
