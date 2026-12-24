@@ -3,6 +3,18 @@ import type { WardrobeDatabase } from './database';
 /** Setting name of the user's own Anthropic API key (bring-your-own-key for the optional AI album analysis). */
 export const ANTHROPIC_API_KEY_SETTING = 'anthropicApiKey';
 
+/** Which AI the album analysis uses: 'anthropic' (default) or 'local'. */
+export const ANALYSIS_PROVIDER_SETTING = 'analysisProvider';
+/** JSON `{url, model}` of the user's local AI (Ollama on their own computer). */
+export const LOCAL_AI_SETTING = 'localAi';
+
+export type AnalysisProviderKind = 'anthropic' | 'local';
+
+export interface LocalAiSettings {
+  url: string;
+  model: string;
+}
+
 const MIN_KEY_LENGTH = 20;
 const MAX_KEY_LENGTH = 400;
 
@@ -22,6 +34,31 @@ export interface SettingsRepository {
   /** Trims and stores the key. Rejects with InvalidApiKeyError when it can't be a key. */
   saveAnthropicApiKey(key: string): Promise<void>;
   removeAnthropicApiKey(): Promise<void>;
+  getAnalysisProvider(): Promise<AnalysisProviderKind>;
+  saveAnalysisProvider(kind: AnalysisProviderKind): Promise<void>;
+  getLocalAi(): Promise<LocalAiSettings | null>;
+  /** Stores already-cleaned values (see cleanLocalAiUrl / cleanLocalModel). */
+  saveLocalAi(settings: LocalAiSettings): Promise<void>;
+  removeLocalAi(): Promise<void>;
+}
+
+function parseLocalAi(value: string): LocalAiSettings | null {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'url' in parsed &&
+      typeof parsed.url === 'string' &&
+      'model' in parsed &&
+      typeof parsed.model === 'string'
+    ) {
+      return { url: parsed.url, model: parsed.model };
+    }
+  } catch (cause) {
+    console.error('The stored local AI setting is damaged', cause);
+  }
+  return null;
 }
 
 /** Trimmed key, or throws InvalidApiKeyError. Keys are opaque; only basic shape is checked. */
@@ -59,5 +96,31 @@ export class DexieSettingsRepository implements SettingsRepository {
 
   async removeAnthropicApiKey(): Promise<void> {
     await this.db.settings.delete(ANTHROPIC_API_KEY_SETTING);
+  }
+
+  async getAnalysisProvider(): Promise<AnalysisProviderKind> {
+    const row = await this.db.settings.get(ANALYSIS_PROVIDER_SETTING);
+    return row?.value === 'local' ? 'local' : 'anthropic';
+  }
+
+  async saveAnalysisProvider(kind: AnalysisProviderKind): Promise<void> {
+    await this.db.settings.put({ name: ANALYSIS_PROVIDER_SETTING, value: kind, updatedAt: this.now().toISOString() });
+  }
+
+  async getLocalAi(): Promise<LocalAiSettings | null> {
+    const row = await this.db.settings.get(LOCAL_AI_SETTING);
+    return row ? parseLocalAi(row.value) : null;
+  }
+
+  async saveLocalAi(settings: LocalAiSettings): Promise<void> {
+    await this.db.settings.put({
+      name: LOCAL_AI_SETTING,
+      value: JSON.stringify({ url: settings.url, model: settings.model }),
+      updatedAt: this.now().toISOString(),
+    });
+  }
+
+  async removeLocalAi(): Promise<void> {
+    await this.db.settings.delete(LOCAL_AI_SETTING);
   }
 }

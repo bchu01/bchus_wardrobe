@@ -19,7 +19,7 @@ import {
   selectAnalysisPhotos,
   type AnalysisProgress,
 } from '../../core/styleAnalysis/run';
-import { StyleAnalysisError } from '../../core/styleAnalysis/types';
+import { StyleAnalysisError, type AnalysisProviderConfig } from '../../core/styleAnalysis/types';
 import { DEFAULT_RULES } from '../../core/stylist/rules';
 import styles from './StyleProfile.module.css';
 
@@ -43,14 +43,14 @@ type Step =
  * consent step, and nothing is saved before they tap "Apply to my style".
  */
 export function StyleAnalysisSheet({
-  apiKey,
+  provider,
   profile,
   photos,
   wardrobe,
   onApplied,
   onClose,
 }: {
-  apiKey: string;
+  provider: AnalysisProviderConfig;
   profile: StyleProfile | null;
   photos: readonly InspirationPhoto[];
   wardrobe: readonly ClothingItem[];
@@ -69,7 +69,9 @@ export function StyleAnalysisSheet({
   useEffect(() => () => controller.current?.abort(), []);
 
   const { selected, skipped } = useMemo(() => selectAnalysisPhotos(photos), [photos]);
-  const requests = chunkEvenly(selected, MAX_PHOTOS_PER_REQUEST).length;
+  const client = useMemo(() => service.createClient(provider), [service, provider]);
+  const isLocal = provider.kind === 'local';
+  const requests = chunkEvenly(selected, client.maxPhotosPerRequest ?? MAX_PHOTOS_PER_REQUEST).length;
   const itemsSent = Math.min(wardrobe.length, MAX_WARDROBE_LINES);
   const itemNames = useMemo(() => new Map(wardrobe.map((item) => [item.id, item.name])), [wardrobe]);
 
@@ -82,7 +84,7 @@ export function StyleAnalysisSheet({
         photos,
         wardrobe,
         vocabulary: VOCABULARY,
-        client: service.createClient(apiKey),
+        client,
         encodePhoto: service.encodePhoto,
         signal: abort.signal,
         onProgress: (progress) =>
@@ -145,9 +147,13 @@ export function StyleAnalysisSheet({
         {step.kind === 'consent' && (
           <section className={styles.section} aria-labelledby="ai-consent">
             <h3 id="ai-consent" className={styles.stepTitle}>
-              Send your album to Anthropic?
+              {isLocal ? 'Analyse with your own computer?' : 'Send your album to Anthropic?'}
             </h3>
-            <p className={styles.text}>This sends, once, to Anthropic (the company that makes Claude):</p>
+            <p className={styles.text}>
+              {isLocal
+                ? `This sends, once, to the AI on your own computer (${new URL(provider.url).hostname}):`
+                : 'This sends, once, to Anthropic (the company that makes Claude):'}
+            </p>
             <ul className={styles.bullets}>
               <li>
                 {selected.length} inspiration {selected.length === 1 ? 'photo' : 'photos'}, reduced to at most 1024 pixels
@@ -165,8 +171,11 @@ export function StyleAnalysisSheet({
               </p>
             )}
             <p className={styles.muted}>
-              The cost is billed to your Anthropic account through your API key. The result comes back to this device and
-              stays here; you can review it before anything is saved. Nothing is sent again unless you re-analyse.
+              {isLocal
+                ? 'Free: it runs on your computer, and nothing leaves your own devices. Keep the computer on and awake until it finishes; a full album can take several minutes.'
+                : 'The cost is billed to your Anthropic account through your API key.'}{' '}
+              The result comes back to this device and stays here; you can review it before anything is saved. Nothing is
+              sent again unless you re-analyse.
             </p>
             <div className={styles.actions}>
               <Button onClick={() => void start()}>Analyse</Button>
@@ -193,7 +202,11 @@ export function StyleAnalysisSheet({
                 aria-label="Analysis progress"
               />
             )}
-            <p className={styles.muted}>This can take a minute or two. Keep the app open.</p>
+            <p className={styles.muted}>
+              {isLocal
+                ? 'Your computer is working on it. This can take several minutes. Keep the app open.'
+                : 'This can take a minute or two. Keep the app open.'}
+            </p>
             <div className={styles.actions}>
               <Button variant="secondary" onClick={cancel} disabled={step.stopping}>
                 Cancel

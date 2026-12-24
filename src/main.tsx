@@ -11,6 +11,7 @@ import { DexieStyleProfileRepository } from './core/storage/styleProfileReposito
 import { DexieStylistFeedbackRepository } from './core/storage/stylistFeedbackRepository';
 import { DexieWardrobeRepository } from './core/storage/wardrobeRepository';
 import { createAnthropicStyleAnalysisClient } from './core/styleAnalysis/anthropicClient';
+import { createOllamaStyleAnalysisClient } from './core/styleAnalysis/ollamaClient';
 import { encodePhotoForAnalysis } from './core/styleAnalysis/photoEncoding';
 import { DEFAULT_RULES } from './core/stylist/rules';
 import './core/design-system/global.css';
@@ -26,8 +27,15 @@ const repositories: Repositories = {
     knownStyleWords: new Set(DEFAULT_RULES.styleWords.map((s) => s.id)),
   }),
   settings: new DexieSettingsRepository(db),
-  // Online only when the user starts an analysis; the SDK itself loads lazily inside the client.
-  styleAnalysis: { createClient: createAnthropicStyleAnalysisClient, encodePhoto: encodePhotoForAnalysis },
+  // Online only when the user starts an analysis: Claude with the user's own key (the SDK loads lazily inside the
+  // client), or a local model on the user's own computer.
+  styleAnalysis: {
+    createClient: (provider) =>
+      provider.kind === 'anthropic'
+        ? createAnthropicStyleAnalysisClient(provider.apiKey)
+        : createOllamaStyleAnalysisClient({ url: provider.url, model: provider.model }),
+    encodePhoto: encodePhotoForAnalysis,
+  },
   backup: {
     exportBackup: () => createBackup(db),
     restoreBackup: (backup) => restoreBackup(db, backup),

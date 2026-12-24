@@ -65,7 +65,7 @@ export interface StyleAnalysisRun {
 export async function runStyleAnalysis(options: RunStyleAnalysisOptions): Promise<StyleAnalysisRun> {
   const { wardrobe, vocabulary, client, encodePhoto, signal, onProgress, now = () => new Date() } = options;
   const { selected, skipped } = selectAnalysisPhotos(options.photos);
-  const chunks = chunkEvenly(selected, MAX_PHOTOS_PER_REQUEST);
+  const chunks = chunkEvenly(selected, client.maxPhotosPerRequest ?? MAX_PHOTOS_PER_REQUEST);
   if (chunks.length === 0) throw new StyleAnalysisError('no-photos');
   const itemIds = new Set(wardrobe.map((item) => item.id));
   const stopIfCancelled = () => {

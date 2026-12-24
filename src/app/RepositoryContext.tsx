@@ -6,11 +6,11 @@ import type { SettingsRepository } from '../core/storage/settingsRepository';
 import type { StyleProfileRepository } from '../core/storage/styleProfileRepository';
 import type { StylistFeedbackRepository } from '../core/storage/stylistFeedbackRepository';
 import type { WardrobeRepository } from '../core/storage/wardrobeRepository';
-import type { EncodedPhoto, StyleAnalysisClient } from '../core/styleAnalysis/types';
+import type { AnalysisProviderConfig, EncodedPhoto, StyleAnalysisClient } from '../core/styleAnalysis/types';
 
 /** The optional online album analysis, behind replaceable factories. */
 export interface StyleAnalysisService {
-  createClient(apiKey: string): StyleAnalysisClient;
+  createClient(provider: AnalysisProviderConfig): StyleAnalysisClient;
   encodePhoto(blob: Blob): Promise<EncodedPhoto>;
 }
 

@@ -17,8 +17,10 @@ export interface StyleAnalysisRequest {
 }
 
 export interface StyleAnalysisClient {
-  /** Model id recorded on the result, e.g. "claude-opus-5-6". */
+  /** Model id recorded on the result, e.g. "claude-opus-5-6" or "local:qwen2.5vl:7b". */
   readonly model: string;
+  /** Most photos per request for this provider (defaults to MAX_PHOTOS_PER_REQUEST). */
+  readonly maxPhotosPerRequest?: number;
   /**
    * Sends one request and returns the model's parsed JSON reply (not yet validated — see normalizeChunkReply).
    * Rejects with StyleAnalysisError.
@@ -39,6 +41,11 @@ export type StyleAnalysisErrorKind =
   | 'invalid-reply'
   | 'no-photos'
   | 'cancelled'
+  | 'local-unreachable'
+  | 'local-model'
+  | 'local-no-vision'
+  | 'local-forbidden'
+  | 'local-failed'
   | 'unknown';
 
 const MESSAGES: Record<StyleAnalysisErrorKind, string> = {
@@ -54,6 +61,12 @@ const MESSAGES: Record<StyleAnalysisErrorKind, string> = {
   'invalid-reply': 'The analysis came back in an unexpected format and was discarded. Try again.',
   'no-photos': 'None of your inspiration photos could be prepared for sending.',
   cancelled: 'Analysis cancelled. Nothing was changed.',
+  'local-unreachable':
+    'Couldn’t reach your computer. Check it’s on and awake, Ollama is running, and Tailscale is connected on both devices.',
+  'local-model': 'Your computer doesn’t have that model yet. Download it in Ollama, or check the model name.',
+  'local-no-vision': 'That model can’t look at photos. Choose a vision model, e.g. qwen2.5vl:7b.',
+  'local-forbidden': 'Your computer refused the request. Allow this app in Ollama’s settings (OLLAMA_ORIGINS) and restart Ollama.',
+  'local-failed': 'The local AI hit an error. Try again, or restart Ollama on your computer.',
   unknown: 'The analysis failed. Nothing was changed. Try again later.',
 };
 
@@ -67,3 +80,8 @@ export class StyleAnalysisError extends Error {
     this.kind = kind;
   }
 }
+
+/** Which AI runs the album analysis. */
+export type AnalysisProviderConfig =
+  | { kind: 'anthropic'; apiKey: string }
+  | { kind: 'local'; url: string; model: string };
