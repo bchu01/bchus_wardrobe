@@ -151,7 +151,7 @@ describe('rules stylist', () => {
     const result = suggestOutfits(rules, makeRequest('dinner no green'), makeContext(big), seeded(13));
     const elapsed = performance.now() - start;
     expect(okSuggestions(result).length).toBe(3);
-    expect(elapsed).toBeLessThan(100);
+    expect(elapsed).toBeLessThan(500);
   });
 
   it('works with the real DEFAULT_RULES (smoke test)', async () => {

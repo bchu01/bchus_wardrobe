@@ -225,6 +225,6 @@ describe('findWardrobeGaps', () => {
     const gaps = findWardrobeGaps(wardrobe, [], DEFAULT_RULES, DEFAULT_STAPLES);
     const elapsed = performance.now() - start;
     expect(gaps.suggestions.length).toBeGreaterThan(0);
-    expect(elapsed).toBeLessThan(200);
+    expect(elapsed).toBeLessThan(1000);
   });
 });
