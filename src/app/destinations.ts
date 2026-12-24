@@ -5,6 +5,7 @@
 export const DESTINATIONS = [
   { id: 'wardrobe', label: 'Wardrobe' },
   { id: 'outfits', label: 'Outfits' },
+  { id: 'insights', label: 'Insights' },
 ] as const;
 
 export type DestinationId = (typeof DESTINATIONS)[number]['id'];

@@ -1,0 +1,201 @@
+.sections {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* ---------- Summary tiles ---------- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.stat {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.statLabel {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.statValue {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Cards ---------- */
+.card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.note {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* ---------- Bar chart ---------- */
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--space-3);
+  font-size: 15px;
+}
+
+.barLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barValue {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.percent {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.track {
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width 300ms ease;
+}
+
+.barRow[data-missing='true'] .barLabel {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.barRow[data-missing='true'] .fill {
+  background: var(--color-text-muted);
+  opacity: 0.5;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgb(128 128 128 / 0.5);
+  flex: none;
+}
+
+.swatch[data-unknown='true'] {
+  background: conic-gradient(#d8d2c8 0 50%, #7d776e 0);
+}
+
+/* ---------- Item strips ---------- */
+.strip {
+  list-style: none;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4) var(--space-1);
+  display: flex;
+  gap: var(--space-3);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--space-4);
+  -webkit-overflow-scrolling: touch;
+}
+
+.stripItem {
+  flex: none;
+  width: 96px;
+  display: grid;
+  gap: 2px;
+  scroll-snap-align: start;
+}
+
+.stripMedia {
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-muted);
+  margin-bottom: var(--space-1);
+}
+
+.stripMedia img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stripMedia img[data-cutout='true'] {
+  object-fit: contain;
+  padding: 8%;
+}
+
+.stripName {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stripMeta {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.more {
+  flex: none;
+  align-self: center;
+  padding: 0 var(--space-3);
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

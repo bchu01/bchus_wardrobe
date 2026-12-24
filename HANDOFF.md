@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-24
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore, hat/belt categories, custom colors, automatic background removal (PNG cutouts) and save-to-Photos done; hosted on GitHub Pages. Arrangeable outfit collage thumbnails and a rules-based outfit generator merged 2026-12-24; manual photo crop (box + freehand trace) added 2026-12-24. Not yet: iPhone device test. Working in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 complete — the user reported finishing the iPhone device test (2026-12-24). Phase 2: outfit generator and wardrobe insights done; packing lists not started. Phase 3 (AI styling) researched — see `docs/ai-styling-research.md`; nothing built yet. Work proceeds in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -23,6 +23,7 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - `src/core/services/autoCrop.ts` — pure, tested background removal: median border color, flood fill from the border within tolerance, crop + padding, soft edge; refuses busy backgrounds (`busy-background`/`no-subject`/`subject-fills-photo`) instead of guessing.
   - Manual crop: `CropRect` (fractions of the EXIF-rotated original), `normalizeCrop`, `cropToPixels`, `displayBlob` in `clothing.ts`; `StoredImage.crop?` + `cropped?` (JPEG ≤2048px, only when cropped without a cutout). `processImportedImage(..., {crop})` crops first, then optional background removal and thumbnail. `src/core/services/cropGeometry.ts` (`moveCrop`/`resizeCrop`). `src/features/wardrobe/CropPhotoSheet.tsx` (drag box, 8 handles with 44px targets, arrow keys / Alt+arrows, Reset to whole photo); "Crop photo"/"Adjust crop" button in `ItemFormSheet`. Original always kept; Save photo also shares the cropped JPEG; backups carry crop + cropped (optional fields).
   - Freehand trace crop: `OutlinePoint`, `PhotoEdit`, `normalizeOutline` (≥3 pts, min area, ≤600 pts), `outlineBounds`, `polygonArea`, `hasTransparentDisplay` in `clothing.ts`; `StoredImage.outline?`. `processImportedImage(..., {outline})`: outline wins over box crop, skips background removal, clips to the polygon → transparent PNG in `cropped` + PNG thumbnail (`outlineToCanvasPoints` is the tested mapping). `CropPhotoSheet` has a Box | Trace switch (SVG overlay, `thinPath`, Clear). Form disables Remove background while an outline exists. Backups validate/restore `outline` (optional).
+  - Insights: `src/core/services/wardrobeInsights.ts` (pure `computeInsights(items, outfits)`: totals, category breakdown (single-valued), color/season/style breakdowns (multi-valued, with a "No … set" row), most-used items, unused items, average pieces per outfit; whole-number percents of all items). `src/features/insights/InsightsScreen.tsx` + `Insights.module.css` (stat tiles, CSS bar charts, thumbnail strips; empty state → wardrobe). Third tab "Insights" in `src/app/destinations.ts`/`App.tsx`.
   - `src/core/services/shareFiles.ts` — `deliverFiles` (share sheet → Photos/Files, else single-file download), `photoFileName`.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
   - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe`, `outfits` repositories and `backup` service), `UpdatePrompt` (asks before activating new SW).
@@ -56,12 +57,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Collage: cards show the flat-lay board; Arrange collage → drag jeans + Smaller → Save → card updated and layout persisted after reload. (Synthetic non-cutout test images only.)
 - 2026-12-24: Manual crop on a synthetic 1200×1600 JPEG: corner drags → Done → preview shows the crop → saved item keeps the 1200×1600 original plus a 598×801 cropped JPEG and the crop rect; Edit shows "Adjust crop"; toggling Remove background keeps the crop.
 - 2026-12-24: Trace crop on a synthetic busy-background 1200×1600 JPEG: traced around the ellipse (synthetic pointer events; `setPointerCapture` stubbed in-page because synthetic pointers can't be captured) → dimmed outside → Done → Remove background switch off+disabled → saved: 648×960 PNG `cropped` with transparent corners, 121-point outline, original kept; grid tile shows the cut-out.
+- 2026-12-24: Insights tab at 375px with 8 synthetic items / 2 outfits: tiles, category/color/season/style bars with percents and swatches, most-used and unused strips render correctly.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 11 files, 129 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
+- `npm test` → 12 files, 136 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
 - `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -84,7 +86,9 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - Generator is random rules only (no learning from feedback); color scoring is a simple neutral/non-neutral heuristic.
 
 ## Single best next task
-**iPhone device checklist** at https://bchu01.github.io/bchus_wardrobe/ (Safari → Share → Add to Home Screen), first confirming the service worker registers (offline relaunch works). Then: camera + library import (HEIC), safe areas, standalone navigation, share-sheet export, airplane-mode launch, data after close/reopen. Next Phase 2 features: packing lists, then wardrobe insights.
+Choose with the user between:
+1. **Packing lists** (remaining Phase 2): trips built from items and saved outfits, per-day/category grouping, checklist with progress, duplicate/reuse. Needs Dexie schema v3 (`packingLists` table) + backup format support + a Packing tab.
+2. **Phase 3 step 1 — offline "smart stylist"** per `docs/ai-styling-research.md`: a `StylistProvider` interface, rules-based `PromptParser` (occasion/formality/season/colour/anchor-item keywords), scorer built on `outfitGenerator`, feedback (👍/👎, replace piece) stored locally. No model download.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).
