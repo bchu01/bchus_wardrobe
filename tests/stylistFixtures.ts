@@ -121,6 +121,7 @@ export function fixtureRules(): StyleRules {
       lightSeasons: ['summer'],
     },
     weights: { colorHarmony: 3, formalityFit: 3, seasonFit: 2, styleMatch: 2, occasionKeywords: 2, feedback: 1, novelty: 1, profile: 1.5 },
+    styleAlbum: { colorStrength: 0.7, keywordFullShare: 0.5, keywordPickFactor: 1.6 },
     sources: [],
   };
 }

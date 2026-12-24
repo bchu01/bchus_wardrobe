@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "updated": "2026-12-24",
   "colors": [
     {
@@ -2310,6 +2310,11 @@
     "feedback": 1.5,
     "novelty": 1,
     "profile": 1.5
+  },
+  "styleAlbum": {
+    "colorStrength": 0.7,
+    "keywordFullShare": 0.5,
+    "keywordPickFactor": 1.6
   },
   "sources": [
     {

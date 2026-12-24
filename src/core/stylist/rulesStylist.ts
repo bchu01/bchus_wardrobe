@@ -9,6 +9,7 @@ import { OUTFIT_SLOTS, slotForItem, type OutfitSlot } from '../models/outfit';
 import type { RandomSource } from '../services/outfitGenerator';
 import { parsePrompt } from './parsePrompt';
 import {
+  albumKeywordsMatched,
   climateFor,
   fitsSeasons,
   formalityDistance,
@@ -282,7 +283,11 @@ function lookGenerator(
     const profile = prepared.profile;
     if (profile) {
       if (info.colors.some((c) => profile.avoid.has(c) && !includeColors.has(c))) fit *= PROFILE_AVOID_PICK_FACTOR;
-      else if (info.colors.some((c) => profile.favorites.has(c) || profile.palette.has(c))) fit *= PROFILE_LIKE_PICK_FACTOR;
+      else if (info.colors.some((c) => profile.favorites.has(c) || profile.palette.has(c) || profile.albumColors.has(c))) {
+        fit *= PROFILE_LIKE_PICK_FACTOR;
+      }
+      // Style album: pieces matching its keywords (wide-leg, loafers…) come up more often.
+      if (albumKeywordsMatched(info.words, profile.albumKeywords).length > 0) fit *= rules.styleAlbum.keywordPickFactor;
     }
     weights.set(item, 0.05 + fit * fit);
   }

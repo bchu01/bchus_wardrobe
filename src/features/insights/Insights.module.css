@@ -305,3 +305,16 @@
     transition: none;
   }
 }
+
+/* "From your style album" picks inside "Pieces to buy next". */
+.albumPicks {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.subTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+}
