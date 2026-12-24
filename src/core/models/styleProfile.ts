@@ -25,6 +25,8 @@ export interface StyleProfile {
   styleWords: string[];
   /** How dressed up the user usually is, or null when not answered. */
   formalityLean: StyleFormality | null;
+  /** Latest online album analysis, when the user ran one (opt-in). Absent on older records. */
+  ai?: AiStyleAnalysis | null;
   updatedAt: string;
 }
 
