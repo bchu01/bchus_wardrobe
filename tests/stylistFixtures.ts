@@ -120,7 +120,7 @@ export function fixtureRules(): StyleRules {
       layerSeasons: ['autumn', 'winter'],
       lightSeasons: ['summer'],
     },
-    weights: { colorHarmony: 3, formalityFit: 3, seasonFit: 2, styleMatch: 2, occasionKeywords: 2, feedback: 1, novelty: 1 },
+    weights: { colorHarmony: 3, formalityFit: 3, seasonFit: 2, styleMatch: 2, occasionKeywords: 2, feedback: 1, novelty: 1, profile: 1.5 },
     sources: [],
   };
 }

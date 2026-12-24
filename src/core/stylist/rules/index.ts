@@ -255,7 +255,16 @@ function parseComposition(value: unknown, path: string): CompositionRules {
   };
 }
 
-const WEIGHT_KEYS = ['colorHarmony', 'formalityFit', 'seasonFit', 'styleMatch', 'occasionKeywords', 'feedback', 'novelty'] as const;
+const WEIGHT_KEYS = [
+  'colorHarmony',
+  'formalityFit',
+  'seasonFit',
+  'styleMatch',
+  'occasionKeywords',
+  'feedback',
+  'novelty',
+  'profile',
+] as const;
 
 function parseWeights(value: unknown, path: string): ScoreWeights {
   const o = obj(value, path);
@@ -268,6 +277,7 @@ function parseWeights(value: unknown, path: string): ScoreWeights {
     occasionKeywords: w('occasionKeywords'),
     feedback: w('feedback'),
     novelty: w('novelty'),
+    profile: w('profile'),
   };
   if (WEIGHT_KEYS.every((k) => weights[k] === 0)) fail(path, 'at least one weight must be greater than 0');
   return weights;

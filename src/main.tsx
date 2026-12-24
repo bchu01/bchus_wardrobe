@@ -6,8 +6,10 @@ import { createBackup, restoreBackup } from './core/storage/backup';
 import { WardrobeDatabase } from './core/storage/database';
 import { DexieOutfitRepository } from './core/storage/outfitRepository';
 import { DexiePlanRepository } from './core/storage/planRepository';
+import { DexieStyleProfileRepository } from './core/storage/styleProfileRepository';
 import { DexieStylistFeedbackRepository } from './core/storage/stylistFeedbackRepository';
 import { DexieWardrobeRepository } from './core/storage/wardrobeRepository';
+import { DEFAULT_RULES } from './core/stylist/rules';
 import './core/design-system/global.css';
 
 const db = new WardrobeDatabase();
@@ -16,6 +18,10 @@ const repositories: Repositories = {
   outfits: new DexieOutfitRepository(db),
   stylistFeedback: new DexieStylistFeedbackRepository(db),
   plans: new DexiePlanRepository(db),
+  styleProfile: new DexieStyleProfileRepository(db, {
+    knownColors: new Set(DEFAULT_RULES.colors.map((c) => c.name)),
+    knownStyleWords: new Set(DEFAULT_RULES.styleWords.map((s) => s.id)),
+  }),
   backup: {
     exportBackup: () => createBackup(db),
     restoreBackup: (backup) => restoreBackup(db, backup),

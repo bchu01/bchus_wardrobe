@@ -16,7 +16,7 @@ summarised in our own words. You can edit them at any time.
 | `styleWords` | 15 aesthetics (minimalist, monochrome/tonal, all black, colorful, neutral, classic, preppy, streetwear, sporty, edgy, relaxed, smart, cozy, layered, summery). |
 | `seasonKeywords`, `categoryKeywords` | Prompt words that imply a season ("snow" → winter) or a category ("pants" → bottoms). |
 | `composition` | Max pieces, leather-matching groups for belts and shoes, and which seasons favor or discourage layers. |
-| `weights` | How much each scoring factor counts. |
+| `weights` | How much each scoring factor counts. `profile` is the user's "My style" profile (survey answers + inspiration-photo palette); it only applies when they have one. |
 | `sources` | Where the practices came from. |
 
 ## Main practices encoded
@@ -87,6 +87,7 @@ not absolutes.
 
 ## Change log
 
+- **v3 (2026-12-24):** new `weights.profile` (1.5) for "My style". Favorite colors and the inspiration-photo palette raise a look; a color the user avoids sets the profile score to 0 and scales the whole look down (×0.7) unless the prompt asks for that color; the user's aesthetics apply only when the prompt names none; the usual formality applies only when the prompt sets no formality or occasion. At most one profile reason ("Matches your style: navy and white").
 - **v2 (2026-12-24):** hiking/trail/running/athletic gear is now avoided for dinner, dates, work, interviews, worship, cocktail, weddings, funerals and brunch (hiking boots were being picked for dinner); those words also infer formality 0.
 - **v1 (2026-12-24):** first research-based rule set.
 

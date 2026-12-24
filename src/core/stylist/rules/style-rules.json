@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "updated": "2026-12-24",
   "colors": [
     {
@@ -2308,7 +2308,8 @@
     "styleMatch": 2,
     "occasionKeywords": 2,
     "feedback": 1.5,
-    "novelty": 1
+    "novelty": 1,
+    "profile": 1.5
   },
   "sources": [
     {

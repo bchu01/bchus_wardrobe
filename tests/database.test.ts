@@ -28,7 +28,7 @@ describe('schema migration v2 → v3', () => {
     expect(await db.outfits.get('look')).toMatchObject({ name: 'Legacy look', itemIds: ['tee'] });
     expect(await db.stylistFeedback.count()).toBe(0);
     expect(await db.plans.count()).toBe(0);
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
   });
 });
 
@@ -50,7 +50,7 @@ describe('schema migration v3 → v4', () => {
     expect(await db.outfits.get('look')).toMatchObject({ name: 'Legacy look' });
     expect(await db.stylistFeedback.get('fb')).toMatchObject({ rating: 'up' });
     expect(await db.plans.count()).toBe(0);
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
 
     await db.plans.put({ date: '2026-12-24', outfitId: 'look', itemIds: null, note: '', updatedAt: 'x' });
     expect(await db.plans.where('outfitId').equals('look').count()).toBe(1);
