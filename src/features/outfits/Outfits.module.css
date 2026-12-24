@@ -42,6 +42,8 @@
 /* ---------- Collage board (flat-lay thumbnail) ---------- */
 .board {
   position: relative;
+  /* Own stacking context: piece z-indexes (raised by "Bring to front") must not escape above the tab bar. */
+  isolation: isolate;
   aspect-ratio: 3 / 4;
   border-radius: var(--radius-sm);
   overflow: hidden;
