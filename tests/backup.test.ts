@@ -10,6 +10,7 @@ import {
 } from '../src/core/storage/backup';
 import { WardrobeDatabase } from '../src/core/storage/database';
 import { DexieOutfitRepository } from '../src/core/storage/outfitRepository';
+import { DexieStylistFeedbackRepository } from '../src/core/storage/stylistFeedbackRepository';
 import { DexieWardrobeRepository, type ProcessedImage } from '../src/core/storage/wardrobeRepository';
 import { first } from './fixtures';
 
@@ -20,7 +21,12 @@ function setup() {
   counter += 1;
   const db = new WardrobeDatabase(`backup-test-${counter}`);
   openDatabases.push(db);
-  return { db, wardrobe: new DexieWardrobeRepository(db), outfits: new DexieOutfitRepository(db) };
+  return {
+    db,
+    wardrobe: new DexieWardrobeRepository(db),
+    outfits: new DexieOutfitRepository(db),
+    feedback: new DexieStylistFeedbackRepository(db),
+  };
 }
 
 afterEach(async () => {
@@ -305,6 +311,64 @@ describe('parseBackup validation', () => {
     const truncated = await validBackupObject();
     delete truncated.outfits;
     rejects(truncated, /incomplete/);
+  });
+});
+
+describe('stylist feedback in backups', () => {
+  async function withFeedback() {
+    const ctx = await seeded();
+    await ctx.feedback.addFeedback({ itemIds: [ctx.tee.id, ctx.shirt.id], rating: 'up', prompt: 'dinner' });
+    await ctx.feedback.addFeedback({ itemIds: [ctx.shirt.id], rating: 'down', prompt: '' });
+    return ctx;
+  }
+
+  it('round-trips feedback and replaces existing feedback on restore', async () => {
+    const source = await withFeedback();
+    const text = JSON.stringify(await createBackup(source.db));
+    const target = setup();
+    const keep = await target.wardrobe.addItem(draft('Old'), image(9));
+    await target.feedback.addFeedback({ itemIds: [keep.id], rating: 'up', prompt: 'old' });
+
+    await restoreBackup(target.db, parseBackup(text));
+
+    expect(await target.feedback.listFeedback()).toEqual(await source.feedback.listFeedback());
+  });
+
+  it('accepts older backups without a stylistFeedback field and restores it as empty', async () => {
+    const source = await withFeedback();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as Record<string, unknown>;
+    delete json.stylistFeedback;
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.stylistFeedback).toEqual([]);
+    const target = setup();
+    const old = await target.wardrobe.addItem(draft('Old'), image(9));
+    await target.feedback.addFeedback({ itemIds: [old.id], rating: 'up', prompt: '' });
+
+    await restoreBackup(target.db, parsed);
+
+    expect(await target.feedback.listFeedback()).toEqual([]);
+  });
+
+  it('rejects damaged feedback', async () => {
+    const source = await withFeedback();
+    const valid = JSON.stringify(await createBackup(source.db));
+    type Json = Record<string, unknown> & { stylistFeedback: Record<string, unknown>[] };
+    const mutate = (change: (json: Json) => void) => {
+      const json = JSON.parse(valid) as Json;
+      change(json);
+      return () => parseBackup(JSON.stringify(json));
+    };
+
+    expect(mutate((j) => (first(j.stylistFeedback).rating = 'meh'))).toThrow(/stylist feedback 1 is not valid/);
+    expect(mutate((j) => (first(j.stylistFeedback).itemIds = []))).toThrow(/stylist feedback 1 is not valid/);
+    expect(mutate((j) => (first(j.stylistFeedback).itemIds = [source.tee.id, source.tee.id]))).toThrow(/stylist feedback 1/);
+    expect(mutate((j) => (first(j.stylistFeedback).itemIds = ['ghost']))).toThrow(/stylist feedback 1 is not valid/);
+    expect(mutate((j) => (first(j.stylistFeedback).prompt = 5))).toThrow(/stylist feedback 1 is not valid/);
+    expect(mutate((j) => delete first(j.stylistFeedback).createdAt)).toThrow(/stylist feedback 1 is not valid/);
+    expect(mutate((j) => (j.stylistFeedback = [first(j.stylistFeedback), first(j.stylistFeedback)]))).toThrow(
+      /duplicate stylist feedback ids/,
+    );
+    expect(mutate((j) => (j.stylistFeedback = 'nope' as unknown as Record<string, unknown>[]))).toThrow(/incomplete/);
   });
 });
 

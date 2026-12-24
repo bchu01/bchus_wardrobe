@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-24
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 complete — the user reported finishing the iPhone device test (2026-12-24). Phase 2: outfit generator and wardrobe insights done; packing lists not started. Phase 3 (AI styling) researched — see `docs/ai-styling-research.md`; nothing built yet. Work proceeds in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 complete — the user reported finishing the iPhone device test (2026-12-24). Phase 2: outfit generator and wardrobe insights done; packing lists not started. Phase 3 step 1 done: offline rules-based smart stylist ("Style me" in Outfits) with an updatable research-based rules file; optional AI providers not started (see `docs/ai-styling-research.md`). Work proceeds in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -24,6 +24,10 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - Manual crop: `CropRect` (fractions of the EXIF-rotated original), `normalizeCrop`, `cropToPixels`, `displayBlob` in `clothing.ts`; `StoredImage.crop?` + `cropped?` (JPEG ≤2048px, only when cropped without a cutout). `processImportedImage(..., {crop})` crops first, then optional background removal and thumbnail. `src/core/services/cropGeometry.ts` (`moveCrop`/`resizeCrop`). `src/features/wardrobe/CropPhotoSheet.tsx` (drag box, 8 handles with 44px targets, arrow keys / Alt+arrows, Reset to whole photo); "Crop photo"/"Adjust crop" button in `ItemFormSheet`. Original always kept; Save photo also shares the cropped JPEG; backups carry crop + cropped (optional fields).
   - Freehand trace crop: `OutlinePoint`, `PhotoEdit`, `normalizeOutline` (≥3 pts, min area, ≤600 pts), `outlineBounds`, `polygonArea`, `hasTransparentDisplay` in `clothing.ts`; `StoredImage.outline?`. `processImportedImage(..., {outline})`: outline wins over box crop, skips background removal, clips to the polygon → transparent PNG in `cropped` + PNG thumbnail (`outlineToCanvasPoints` is the tested mapping). `CropPhotoSheet` has a Box | Trace switch (SVG overlay, `thinPath`, Clear). Form disables Remove background while an outline exists. Backups validate/restore `outline` (optional).
   - Insights: `src/core/services/wardrobeInsights.ts` (pure `computeInsights(items, outfits)`: totals, category breakdown (single-valued), color/season/style breakdowns (multi-valued, with a "No … set" row), most-used items, unused items, average pieces per outfit; whole-number percents of all items). `src/features/insights/InsightsScreen.tsx` + `Insights.module.css` (stat tiles, CSS bar charts, thumbnail strips; empty state → wardrobe). Third tab "Insights" in `src/app/destinations.ts`/`App.tsx`.
+  - Smart stylist (`src/core/stylist/`): `types.ts` (contracts: StyleRules schema, StyleConstraints, StylistProvider, Suggestion, StylistFeedback); `rules/style-rules.json` (v2: 35 colors, 19 occasions, 15 style words, 18 sources) + `rules/index.ts` (`DEFAULT_RULES`, strict `parseStyleRules`, `findColor`); `parsePrompt.ts` (longest-phrase matching, negation, anchor categories, formality narrowing); `scoring.ts` (item formality, color harmony, leather match, weighted `scoreOutfit` with ≤3 reasons); `rulesStylist.ts` (`createRulesStylist(rules)` → provider; samples 60–150 candidates, returns distinct best looks; ids validated against wardrobe; replace-a-piece via locked/exclude). How to update rules: `docs/styling-rules.md`.
+  - Stylist feedback: Dexie **v3** `stylistFeedback` table (`id, createdAt, *itemIds`), `src/core/storage/stylistFeedbackRepository.ts` (cap 500, rejects unknown items), cleaned up on item delete, optional `stylistFeedback` in backups (format version still 1). `useStylistFeedbackRepository()` in RepositoryContext.
+  - `src/features/outfits/StyleMeSheet.tsx`: prompt + example chips, "Build around…" anchor picker, 3 suggestion cards (collage, reasons, per-piece Replace, 👍/👎 saved as feedback, Save → outfit tagged `styled` + occasion), Regenerate. Entry: "Style me" in the Outfits header (actions wrap under the title at 375px) and empty state.
+  - Item form: "Revert to original" undoes crop/trace/background removal.
   - `src/core/services/shareFiles.ts` — `deliverFiles` (share sheet → Photos/Files, else single-file download), `photoFileName`.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
   - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe`, `outfits` repositories and `backup` service), `UpdatePrompt` (asks before activating new SW).
@@ -59,12 +63,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Trace crop on a synthetic busy-background 1200×1600 JPEG: traced around the ellipse (synthetic pointer events; `setPointerCapture` stubbed in-page because synthetic pointers can't be captured) → dimmed outside → Done → Remove background switch off+disabled → saved: 648×960 PNG `cropped` with transparent corners, 121-point outline, original kept; grid tile shows the cut-out.
 - 2026-12-24: Insights tab at 375px with 8 synthetic items / 2 outfits: tiles, category/color/season/style bars with percents and swatches, most-used and unused strips render correctly.
 - 2026-12-24: "Revert to original" (shown in the item form when a crop, trace or background removal is applied) reprocessed the traced item back to the untouched photo with background removal off.
+- 2026-12-24: Style me (synthetic test wardrobe, 375px): "Dinner" → 3 looks with reasons and notes; "office look no red" excluded the red top; 👍 stored in `stylistFeedback`; Replace on the only coat reported nothing else fits; Build around a top → every look included it; Save opened the new outfit (tag `styled`, note with the prompt).
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 12 files, 136 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
+- `npm test` → 19 files, 205 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
 - `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -84,12 +89,11 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 
 - Trace and crop handles not tested with a real finger on iPhone (trace tested with synthetic pointer events only); crop is free-form (no aspect presets or rotation).
 - Collage dragging not tested with real touch on iPhone; pieces without cutouts render as rectangles that overlap.
+- Stylist quality depends on item metadata (colors/styles/names); items without colors are ignored for harmony. Not tested on iPhone or with real photos/wardrobes. Rules are not yet user-importable in-app (edit the JSON + rebuild).
 - Generator is random rules only (no learning from feedback); color scoring is a simple neutral/non-neutral heuristic.
 
 ## Single best next task
-Choose with the user between:
-1. **Packing lists** (remaining Phase 2): trips built from items and saved outfits, per-day/category grouping, checklist with progress, duplicate/reuse. Needs Dexie schema v3 (`packingLists` table) + backup format support + a Packing tab.
-2. **Phase 3 step 1 — offline "smart stylist"** per `docs/ai-styling-research.md`: a `StylistProvider` interface, rules-based `PromptParser` (occasion/formality/season/colour/anchor-item keywords), scorer built on `outfitGenerator`, feedback (👍/👎, replace piece) stored locally. No model download.
+**Packing lists** (last Phase 2 feature): trips built from items and saved outfits, per-day/category grouping, checklist with progress, duplicate/reuse. Needs Dexie schema v4 (`packingLists`), optional backup field, and a Packing tab (4th destination). Alternatives: let users try the stylist on their real wardrobe and tune `style-rules.json` from feedback; or Phase 3 step 2 (optional local-model provider) per `docs/ai-styling-research.md`.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).

@@ -10,12 +10,15 @@ import {
   type StoredImage,
 } from '../models/clothing';
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
+import type { StylistFeedback } from '../stylist/types';
 import type { WardrobeDatabase } from './database';
 
 /**
  * Backup file format (JSON). Self-contained: photos are embedded as base64 so a single file
  * restores everything, including relationships between items, images and outfits.
  * Bump BACKUP_VERSION on any incompatible change and keep reading older versions.
+ * Additive optional fields (e.g. `stylistFeedback`) do not bump the version: older backups
+ * without them stay valid and newer readers treat a missing field as empty.
  */
 export const BACKUP_FORMAT = 'wardrobe-backup';
 export const BACKUP_VERSION = 1;
@@ -48,6 +51,8 @@ export interface BackupFile {
   items: ClothingItem[];
   images: BackupImage[];
   outfits: Outfit[];
+  /** Optional: absent in backups made before the smart stylist stored feedback. */
+  stylistFeedback?: StylistFeedback[];
 }
 
 export interface BackupSummary {
@@ -67,11 +72,16 @@ export class BackupValidationError extends Error {
 
 export async function createBackup(db: WardrobeDatabase, now: () => Date = () => new Date()): Promise<BackupFile> {
   // Read everything in one transaction so the snapshot is consistent.
-  const { items, images, outfits } = await db.transaction('r', db.items, db.images, db.outfits, async () => ({
-    items: await db.items.toArray(),
-    images: await db.images.toArray(),
-    outfits: await db.outfits.toArray(),
-  }));
+  const { items, images, outfits, stylistFeedback } = await db.transaction(
+    'r',
+    [db.items, db.images, db.outfits, db.stylistFeedback],
+    async () => ({
+      items: await db.items.toArray(),
+      images: await db.images.toArray(),
+      outfits: await db.outfits.toArray(),
+      stylistFeedback: await db.stylistFeedback.toArray(),
+    }),
+  );
 
   return {
     format: BACKUP_FORMAT,
@@ -80,6 +90,7 @@ export async function createBackup(db: WardrobeDatabase, now: () => Date = () =>
     items,
     images: await Promise.all(images.map(encodeImage)),
     outfits,
+    stylistFeedback,
   };
 }
 
@@ -148,16 +159,21 @@ export function parseBackup(text: string): BackupFile {
     throw new BackupValidationError('This backup is incomplete.');
   }
   if (typeof data.exportedAt !== 'string') throw new BackupValidationError('This backup is incomplete.');
+  if (data.stylistFeedback !== undefined && !Array.isArray(data.stylistFeedback)) {
+    throw new BackupValidationError('This backup is incomplete.');
+  }
 
   const images = data.images.map((v, i) => checkImage(v, i));
   const imageIds = new Set(images.map((i) => i.id));
   const items = data.items.map((v, i) => checkItem(v, i));
   const itemIds = new Set(items.map((i) => i.id));
   const outfits = data.outfits.map((v, i) => checkOutfit(v, i));
+  const stylistFeedback = (data.stylistFeedback ?? []).map((v: unknown, i: number) => checkFeedback(v, i));
 
   assertUnique(items.map((i) => i.id), 'item');
   assertUnique(images.map((i) => i.id), 'photo');
   assertUnique(outfits.map((o) => o.id), 'outfit');
+  assertUnique(stylistFeedback.map((f) => f.id), 'stylist feedback');
   for (const item of items) {
     if (!imageIds.has(item.imageId)) throw new BackupValidationError(`The photo for “${item.name}” is missing from this backup.`);
   }
@@ -167,7 +183,19 @@ export function parseBackup(text: string): BackupFile {
     }
   }
 
-  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: data.exportedAt, items, images, outfits };
+  stylistFeedback.forEach((entry, i) => {
+    if (entry.itemIds.some((id) => !itemIds.has(id))) throw invalid(`stylist feedback ${i + 1}`);
+  });
+
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: data.exportedAt,
+    items,
+    images,
+    outfits,
+    stylistFeedback,
+  };
 }
 
 export function summarizeBackup(backup: BackupFile): BackupSummary {
@@ -302,6 +330,24 @@ function checkLayout(value: unknown, itemIds: readonly string[], where: string):
   return { pieces };
 }
 
+function checkFeedback(value: unknown, index: number): StylistFeedback {
+  const where = `stylist feedback ${index + 1}`;
+  if (!isRecord(value)) throw invalid(where);
+  const { id, itemIds, rating, prompt, createdAt } = value;
+  if (
+    !isString(id) ||
+    !isStringArray(itemIds) ||
+    itemIds.length === 0 ||
+    new Set(itemIds).size !== itemIds.length ||
+    !(rating === 'up' || rating === 'down') ||
+    !isString(prompt) ||
+    !isString(createdAt)
+  ) {
+    throw invalid(where);
+  }
+  return { id, itemIds, rating, prompt, createdAt };
+}
+
 const invalid = (where: string) => new BackupValidationError(`This backup is damaged (${where} is not valid).`);
 
 function assertUnique(ids: string[], label: string) {
@@ -348,11 +394,13 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));
 
-  await db.transaction('rw', db.items, db.images, db.outfits, async () => {
-    await Promise.all([db.items.clear(), db.images.clear(), db.outfits.clear()]);
+  await db.transaction('rw', [db.items, db.images, db.outfits, db.stylistFeedback], async () => {
+    await Promise.all([db.items.clear(), db.images.clear(), db.outfits.clear(), db.stylistFeedback.clear()]);
     await db.images.bulkAdd(images);
     await db.items.bulkAdd(backup.items);
     await db.outfits.bulkAdd(backup.outfits);
+    // Older backups have no feedback: restore as empty.
+    await db.stylistFeedback.bulkAdd(backup.stylistFeedback ?? []);
   });
   return summarizeBackup(backup);
 }

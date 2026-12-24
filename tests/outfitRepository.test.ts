@@ -219,6 +219,6 @@ describe('schema migration v1 → v2', () => {
     openDatabases.push(db);
     expect(await db.items.get('legacy')).toMatchObject({ name: 'Legacy tee' });
     expect(await db.outfits.count()).toBe(0);
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBeGreaterThanOrEqual(2); // opens at the latest schema version
   });
 });

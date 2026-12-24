@@ -120,7 +120,7 @@ export class DexieWardrobeRepository implements WardrobeRepository {
   }
 
   async deleteItem(id: ItemId): Promise<void> {
-    await this.db.transaction('rw', this.db.items, this.db.images, this.db.outfits, async () => {
+    await this.db.transaction('rw', [this.db.items, this.db.images, this.db.outfits, this.db.stylistFeedback], async () => {
       const item = await this.db.items.get(id);
       if (!item) return;
       await this.db.items.delete(id);
@@ -139,6 +139,14 @@ export class DexieWardrobeRepository implements WardrobeRepository {
           }
           outfit.updatedAt = timestamp;
         });
+      // Stylist feedback likewise only references owned items; entries left with no items are meaningless.
+      await this.db.stylistFeedback
+        .where('itemIds')
+        .equals(id)
+        .modify((entry) => {
+          entry.itemIds = entry.itemIds.filter((itemId) => itemId !== id);
+        });
+      await this.db.stylistFeedback.filter((entry) => entry.itemIds.length === 0).delete();
     });
   }
 

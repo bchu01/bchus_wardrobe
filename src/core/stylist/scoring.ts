@@ -1,0 +1,700 @@
+/**
+ * Pure scoring functions for the offline rules stylist.
+ *
+ * Every function here reads styling knowledge from a StyleRules object (data), never from
+ * hard-coded fashion facts, so the rules file can be revised without touching this code.
+ * The only built-in fallback is NEUTRAL_COLORS for item colors the rules don't know.
+ */
+import type { Category, ClothingItem, ItemId, Season } from '../models/clothing';
+import { slotForItem } from '../models/outfit';
+import { NEUTRAL_COLORS } from '../services/outfitGenerator';
+import type {
+  ColorProfile,
+  Formality,
+  FormalityRange,
+  OccasionRule,
+  StyleConstraints,
+  StyleRules,
+  StyleWordRule,
+  StylistContext,
+} from './types';
+
+// ---------------------------------------------------------------- Text helpers ----
+
+/** Lowercase words of a text; anything that isn't a letter or digit separates words. */
+export function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 0);
+}
+
+/** Very small plural folding ("shoes" → "shoe", "jeans" → "jean"; "dress" stays). */
+export function stem(word: string): string {
+  return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
+
+/** True when the phrase's words appear consecutively in `tokens` (both already stemmed). */
+export function containsPhrase(tokens: readonly string[], phrase: readonly string[]): boolean {
+  if (phrase.length === 0 || phrase.length > tokens.length) return false;
+  for (let i = 0; i + phrase.length <= tokens.length; i += 1) {
+    if (phrase.every((word, j) => tokens[i + j] === word)) return true;
+  }
+  return false;
+}
+
+const stemPhrase = (phrase: string): string[] => tokenize(phrase).map(stem);
+
+export const capitalize = (text: string): string => (text ? `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}` : text);
+
+/** "a", "a and b", "a, b and c". */
+export function listWords(words: readonly string[]): string {
+  if (words.length <= 1) return words[0] ?? '';
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+}
+
+// ---------------------------------------------------------------- Colors ----
+
+const colorIndexCache = new WeakMap<StyleRules, Map<string, ColorProfile>>();
+
+const normalizeColorName = (name: string): string => name.toLowerCase().trim().replace(/\s+/g, ' ');
+
+/** Case-insensitive lookup of a color profile by its name or any alias. */
+export function findColorProfile(rules: StyleRules, name: string): ColorProfile | null {
+  let index = colorIndexCache.get(rules);
+  if (!index) {
+    index = new Map();
+    for (const profile of rules.colors) {
+      for (const alias of profile.aliases) {
+        const key = normalizeColorName(alias);
+        if (!index.has(key)) index.set(key, profile);
+      }
+    }
+    // Canonical names win over aliases.
+    for (const profile of rules.colors) index.set(normalizeColorName(profile.name), profile);
+    colorIndexCache.set(rules, index);
+  }
+  return index.get(normalizeColorName(name)) ?? null;
+}
+
+/** The rules' canonical name for a color (aliases folded), or the cleaned-up name when unknown. */
+export function canonicalColor(rules: StyleRules, name: string): string {
+  return findColorProfile(rules, name)?.name ?? normalizeColorName(name);
+}
+
+export function isNeutralColor(rules: StyleRules, name: string): boolean {
+  const profile = findColorProfile(rules, name);
+  return profile ? profile.neutral : NEUTRAL_COLORS.has(normalizeColorName(name));
+}
+
+function hueDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+function pairListed(list: readonly [string, string][], a: string, b: string, rules: StyleRules): boolean {
+  return list.some(([x, y]) => {
+    const cx = canonicalColor(rules, x);
+    const cy = canonicalColor(rules, y);
+    return (cx === a && cy === b) || (cx === b && cy === a);
+  });
+}
+
+export type HarmonyRelation =
+  | 'none'
+  | 'neutral'
+  | 'single-accent'
+  | 'tonal'
+  | 'classic-pair'
+  | 'analogous'
+  | 'complementary'
+  | 'mixed'
+  | 'clashing'
+  | 'busy';
+
+export interface ColorHarmony {
+  /** 0–1, higher is more harmonious. */
+  score: number;
+  /** Distinct canonical non-neutral colors, in item order. */
+  accents: string[];
+  neutrals: string[];
+  /** All colors belong to one family (one color, all achromatic, or all within analogous range). */
+  monochrome: boolean;
+  relation: HarmonyRelation;
+  /** A short positive explanation, or null when there's nothing nice to say. */
+  reason: string | null;
+}
+
+/**
+ * Color harmony of a set of items.
+ * - Neutrals are free; items without colors are ignored.
+ * - Accent pairs score by the rules: avoidPairs (bad), goodPairs (great), analogous/complementary
+ *   hues (good), unrelated hues (so-so). More accents than `maxAccent` is penalised.
+ * - A monochrome/tonal palette always scores well.
+ */
+export function colorHarmony(items: readonly ClothingItem[], rules: StyleRules, maxAccent: number): ColorHarmony {
+  const colors = [...new Set(items.flatMap((i) => i.colors.map((c) => canonicalColor(rules, c))))].filter((c) => c);
+  const accents = colors.filter((c) => !isNeutralColor(rules, c));
+  const neutrals = colors.filter((c) => isNeutralColor(rules, c));
+  const profiles = colors.map((c) => findColorProfile(rules, c));
+  const hues = profiles.map((p) => p?.hue ?? null);
+  const knownHues = hues.filter((h): h is number => h !== null);
+
+  // A one-color "tonal" look needs at least two pieces that actually carry a color; a single
+  // colored piece next to pieces with no color set says nothing about the palette.
+  const coloredPieces = items.filter((i) => i.colors.some((c) => canonicalColor(rules, c))).length;
+  const monochrome =
+    (colors.length === 1 && coloredPieces >= 2) ||
+    (colors.length > 1 && profiles.every((p) => p !== null && p.hue === null)) ||
+    (colors.length > 1 &&
+      knownHues.length === colors.length &&
+      knownHues.every((a) => knownHues.every((b) => hueDistance(a, b) <= rules.harmony.analogousWithin)));
+
+  if (colors.length === 0) {
+    return { score: 0.7, accents, neutrals, monochrome: false, relation: 'none', reason: null };
+  }
+
+  const goodPair = findPair(colors, (a, b) => pairListed(rules.harmony.goodPairs, a, b, rules));
+
+  let score: number;
+  let relation: HarmonyRelation;
+  let reason: string | null = null;
+
+  if (accents.length === 0) {
+    score = 0.9;
+    relation = monochrome && colors.length === 1 ? 'tonal' : 'neutral';
+    reason =
+      colors.length > 1
+        ? `${capitalize(listWords(neutrals.slice(0, 2)))} keep it to an easy neutral palette`
+        : monochrome
+          ? `All ${colors[0] ?? ''}: clean and tonal`
+          : null;
+  } else if (accents.length === 1) {
+    score = 0.9;
+    const accent = accents[0] ?? '';
+    relation = monochrome && colors.length === 1 ? 'tonal' : 'single-accent';
+    reason =
+      monochrome && colors.length === 1
+        ? `All ${accent}: a bold tonal look`
+        : colors.length > 1
+          ? `${capitalize(accent)} adds one pop of color to neutrals`
+          : null;
+  } else {
+    const pairScores: number[] = [];
+    let avoid = false;
+    let unrelated = false;
+    let best: { relation: HarmonyRelation; a: string; b: string } | null = null;
+    for (let i = 0; i < accents.length; i += 1) {
+      for (let j = i + 1; j < accents.length; j += 1) {
+        const a = accents[i] ?? '';
+        const b = accents[j] ?? '';
+        const ha = findColorProfile(rules, a)?.hue ?? null;
+        const hb = findColorProfile(rules, b)?.hue ?? null;
+        if (pairListed(rules.harmony.avoidPairs, a, b, rules)) {
+          pairScores.push(0.15);
+          avoid = true;
+        } else if (pairListed(rules.harmony.goodPairs, a, b, rules)) {
+          pairScores.push(1);
+          best = { relation: 'classic-pair', a, b };
+        } else if (ha !== null && hb !== null && hueDistance(ha, hb) <= rules.harmony.analogousWithin) {
+          pairScores.push(0.95);
+          if (!best || best.relation === 'complementary') best = { relation: 'analogous', a, b };
+        } else if (ha !== null && hb !== null && Math.abs(hueDistance(ha, hb) - 180) <= rules.harmony.complementaryTolerance) {
+          pairScores.push(0.9);
+          best ??= { relation: 'complementary', a, b };
+        } else {
+          pairScores.push(ha === null || hb === null ? 0.6 : 0.55);
+          unrelated = true;
+        }
+      }
+    }
+    score = pairScores.reduce((sum, s) => sum + s, 0) / Math.max(1, pairScores.length);
+    relation = avoid ? 'clashing' : unrelated ? 'mixed' : (best?.relation ?? 'mixed');
+    if (!avoid && !unrelated && best) {
+      const pair = `${capitalize(best.a)} and ${best.b}`;
+      reason =
+        best.relation === 'classic-pair'
+          ? `${pair} are a classic pairing`
+          : best.relation === 'analogous'
+            ? `${pair} sit side by side on the color wheel`
+            : `${pair} contrast as complementary colors`;
+    }
+  }
+
+  // An explicitly good pair (possibly with a neutral, e.g. navy + burgundy) is the best reason.
+  if (goodPair && relation !== 'clashing') {
+    score = Math.max(score, 1);
+    if (relation !== 'classic-pair') reason = `${capitalize(goodPair[0])} and ${goodPair[1]} are a classic pairing`;
+    if (relation === 'neutral' || relation === 'single-accent' || relation === 'mixed') relation = 'classic-pair';
+  }
+
+  const excess = accents.length - maxAccent;
+  if (excess > 0) {
+    score -= 0.3 * excess;
+    relation = 'busy';
+    reason = null;
+  }
+  if (monochrome && colors.length > 1 && excess <= 0) {
+    score = Math.max(score, 0.95);
+    if (relation !== 'classic-pair') {
+      relation = 'tonal';
+      reason = `${capitalize(listWords(colors.slice(0, 3)))} keep it in one color family`;
+    }
+  }
+
+  return { score: clamp01(score), accents, neutrals, monochrome, relation, reason };
+}
+
+function findPair(values: readonly string[], test: (a: string, b: string) => boolean): [string, string] | null {
+  for (let i = 0; i < values.length; i += 1) {
+    for (let j = i + 1; j < values.length; j += 1) {
+      const a = values[i];
+      const b = values[j];
+      if (a !== undefined && b !== undefined && test(a, b)) return [a, b];
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- Item facts ----
+
+export interface ItemInfo {
+  /** Stemmed words from name, tags, notes and styles ("|" separates fields so phrases don't span them). */
+  words: string[];
+  formality: Formality;
+  /** Canonical color names. */
+  colors: string[];
+  /** True when the item has no colors or only neutral ones. */
+  neutral: boolean;
+}
+
+const FIELD_BREAK = '|';
+
+function fieldWords(fields: readonly string[]): string[] {
+  return fields.flatMap((field) => [...tokenize(field).map(stem), FIELD_BREAK]);
+}
+
+function itemWords(item: ClothingItem): string[] {
+  return fieldWords([item.name, ...item.tags, item.notes, ...item.styles]);
+}
+
+/** True when an item's name/tags/notes/styles contain the keyword (a word or phrase). */
+export function itemMatches(words: readonly string[], keyword: string): boolean {
+  return containsPhrase(words, stemPhrase(keyword));
+}
+
+/**
+ * An item's formality. Precedence (most specific first):
+ * 1. A keyword from `formality.byKeyword` in the item's name, tags or notes ("blazer", "hoodie") —
+ *    a garment-type word describes this exact piece, whereas style tags are often broad.
+ *    When several match, the longest keyword wins (a phrase is more specific); ties take the
+ *    rounded average.
+ * 2. The item's styles via `formality.byStyle` (rounded average when there are several).
+ * 3. `formality.byCategory`, then `formality.default`.
+ */
+export function itemFormality(item: ClothingItem, rules: StyleRules): Formality {
+  const textWords = fieldWords([item.name, ...item.tags, item.notes]);
+  let bestLength = 0;
+  let matched: Formality[] = [];
+  for (const [keyword, level] of Object.entries(rules.formality.byKeyword)) {
+    const phrase = stemPhrase(keyword);
+    if (phrase.length === 0 || !containsPhrase(textWords, phrase)) continue;
+    if (phrase.length > bestLength) {
+      bestLength = phrase.length;
+      matched = [level];
+    } else if (phrase.length === bestLength) {
+      matched.push(level);
+    }
+  }
+  if (matched.length > 0) return roundedMean(matched);
+
+  const byStyle = item.styles.flatMap((s) => {
+    const level = rules.formality.byStyle[s.toLowerCase().trim()];
+    return level === undefined ? [] : [level];
+  });
+  if (byStyle.length > 0) return roundedMean(byStyle);
+
+  return rules.formality.byCategory[item.category] ?? rules.formality.default;
+}
+
+function roundedMean(levels: readonly Formality[]): Formality {
+  return toFormality(levels.reduce<number>((sum, l) => sum + l, 0) / levels.length);
+}
+
+export function toFormality(value: number): Formality {
+  const rounded = Math.min(3, Math.max(0, Math.round(value)));
+  return rounded === 0 ? 0 : rounded === 1 ? 1 : rounded === 2 ? 2 : 3;
+}
+
+export const FORMALITY_LABELS: Record<Formality, string> = {
+  0: 'relaxed',
+  1: 'casual',
+  2: 'smart-casual',
+  3: 'formal',
+};
+
+/** Distance of a formality level outside a range (0 when inside). */
+export function formalityDistance(level: Formality, range: FormalityRange): number {
+  return Math.max(0, range.min - level, level - range.max);
+}
+
+/** Items with no seasons count as all-season. */
+export function fitsSeasons(item: ClothingItem, seasons: readonly Season[]): boolean {
+  return seasons.length === 0 || item.seasons.length === 0 || item.seasons.some((s) => seasons.includes(s));
+}
+
+export type Climate = 'cold' | 'normal' | 'warm';
+
+/** cold: any requested season encourages layers; warm: every requested season is a light one. */
+export function climateFor(seasons: readonly Season[], rules: StyleRules): Climate {
+  if (seasons.length === 0) return 'normal';
+  if (seasons.some((s) => rules.composition.layerSeasons.includes(s))) return 'cold';
+  if (seasons.every((s) => rules.composition.lightSeasons.includes(s))) return 'warm';
+  return 'normal';
+}
+
+// ---------------------------------------------------------------- Context ----
+
+export function setKey(ids: readonly ItemId[]): string {
+  return [...new Set(ids)].sort().join('\u0000');
+}
+
+const pairKey = (a: ItemId, b: ItemId): string => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
+
+interface PairSignal {
+  up: number;
+  down: number;
+  saved: number;
+}
+
+/** Precomputed context lookups, so scoring many candidates stays cheap. */
+export interface PreparedScoring {
+  info(item: ClothingItem): ItemInfo;
+  pairSignal(a: ItemId, b: ItemId): PairSignal | undefined;
+  exactFeedback(key: string): 'up' | 'down' | undefined;
+  /** Whether any feedback or saved outfits exist (the feedback component applies). */
+  hasSignals: boolean;
+  recentKeys: ReadonlySet<string>;
+  recentSets: readonly ReadonlySet<ItemId>[];
+  ownedCategories: ReadonlySet<Category>;
+}
+
+export function prepareScoring(context: StylistContext, rules: StyleRules): PreparedScoring {
+  const infoCache = new Map<ClothingItem, ItemInfo>();
+  const pairs = new Map<string, PairSignal>();
+  const bump = (ids: readonly ItemId[], field: keyof PairSignal) => {
+    const unique = [...new Set(ids)];
+    for (let i = 0; i < unique.length; i += 1) {
+      for (let j = i + 1; j < unique.length; j += 1) {
+        const a = unique[i];
+        const b = unique[j];
+        if (a === undefined || b === undefined) continue;
+        const key = pairKey(a, b);
+        const signal = pairs.get(key) ?? { up: 0, down: 0, saved: 0 };
+        signal[field] += 1;
+        pairs.set(key, signal);
+      }
+    }
+  };
+  const exact = new Map<string, 'up' | 'down'>();
+  for (const fb of context.feedback) {
+    bump(fb.itemIds, fb.rating);
+    exact.set(setKey(fb.itemIds), fb.rating);
+  }
+  for (const outfit of context.savedOutfits) bump(outfit.itemIds, 'saved');
+
+  return {
+    info(item) {
+      let info = infoCache.get(item);
+      if (!info) {
+        const colors = [...new Set(item.colors.map((c) => canonicalColor(rules, c)))];
+        info = {
+          words: itemWords(item),
+          formality: itemFormality(item, rules),
+          colors,
+          neutral: colors.every((c) => isNeutralColor(rules, c)),
+        };
+        infoCache.set(item, info);
+      }
+      return info;
+    },
+    pairSignal: (a, b) => pairs.get(pairKey(a, b)),
+    exactFeedback: (key) => exact.get(key),
+    hasSignals: context.feedback.length > 0 || context.savedOutfits.length > 0,
+    recentKeys: new Set(context.recent.map(setKey)),
+    recentSets: context.recent.map((ids) => new Set(ids)),
+    ownedCategories: new Set(context.wardrobe.map((i) => i.category)),
+  };
+}
+
+// ---------------------------------------------------------------- Rule lookups ----
+
+export function occasionFor(rules: StyleRules, constraints: StyleConstraints): OccasionRule | null {
+  return constraints.occasionId ? (rules.occasions.find((o) => o.id === constraints.occasionId) ?? null) : null;
+}
+
+export function styleWordsFor(rules: StyleRules, constraints: StyleConstraints): StyleWordRule[] {
+  return constraints.styleWordIds.flatMap((id) => {
+    const rule = rules.styleWords.find((s) => s.id === id);
+    return rule ? [rule] : [];
+  });
+}
+
+/** Max accent colors: the strictest style-word override, else the rules' default. */
+export function maxAccentFor(rules: StyleRules, constraints: StyleConstraints): number {
+  const overrides = styleWordsFor(rules, constraints).flatMap((s) => (s.maxAccentColors === null ? [] : [s.maxAccentColors]));
+  return overrides.length > 0 ? Math.min(...overrides) : rules.harmony.maxAccentColors;
+}
+
+/** 1 for an item matching a prefer keyword, 0 for an avoid keyword, 0.6 otherwise. */
+export function keywordFit(words: readonly string[], prefer: readonly string[], avoid: readonly string[]): number {
+  if (avoid.some((k) => itemMatches(words, k))) return 0;
+  if (prefer.some((k) => itemMatches(words, k))) return 1;
+  return 0.6;
+}
+
+// ---------------------------------------------------------------- Belt ↔ shoes ----
+
+export interface LeatherMatch {
+  match: boolean;
+  reason: string | null;
+}
+
+/** Whether the belt and shoes fall in the same leather color group (null when not both present/known). */
+export function leatherMatch(items: readonly ClothingItem[], rules: StyleRules, prepared: PreparedScoring): LeatherMatch | null {
+  const belt = items.find((i) => i.category === 'belts');
+  const shoes = items.find((i) => i.category === 'shoes');
+  if (!belt || !shoes) return null;
+  const beltGroup = leatherGroup(belt, rules, prepared);
+  const shoeGroup = leatherGroup(shoes, rules, prepared);
+  if (!beltGroup || !shoeGroup) return null;
+  if (beltGroup.index !== shoeGroup.index) return { match: false, reason: null };
+  return { match: true, reason: `${capitalize(beltGroup.word)} belt matches ${shoeGroup.word} shoes` };
+}
+
+function leatherGroup(item: ClothingItem, rules: StyleRules, prepared: PreparedScoring): { index: number; word: string } | null {
+  const info = prepared.info(item);
+  for (const [index, group] of rules.composition.matchingLeatherGroups.entries()) {
+    for (const keyword of group) {
+      const color = canonicalColor(rules, keyword);
+      if (info.colors.includes(color)) return { index, word: color };
+      if (itemMatches(info.words, keyword)) return { index, word: keyword.toLowerCase() };
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- Outfit score ----
+
+export interface ScoreResult {
+  /** 0–1, higher is better. */
+  score: number;
+  /** At most three short, human reasons. */
+  reasons: string[];
+}
+
+export interface ScoreBreakdown extends ScoreResult {
+  /** Component scores (0–1) that applied; components that don't apply are absent. */
+  components: Partial<Record<keyof StyleRules['weights'], number>>;
+}
+
+interface Reason {
+  text: string;
+  strength: number;
+}
+
+const MAX_REASONS = 3;
+
+export function scoreOutfit(
+  items: readonly ClothingItem[],
+  constraints: StyleConstraints,
+  rules: StyleRules,
+  context: StylistContext,
+  prepared: PreparedScoring = prepareScoring(context, rules),
+): ScoreBreakdown {
+  const reasons: Reason[] = [];
+  const components: ScoreBreakdown['components'] = {};
+  const infos = items.map((item) => prepared.info(item));
+  const occasion = occasionFor(rules, constraints);
+  const styleWords = styleWordsFor(rules, constraints);
+
+  // Color harmony (+ belt/shoe leather match).
+  const harmony = colorHarmony(items, rules, maxAccentFor(rules, constraints));
+  let color = harmony.score;
+  if (harmony.reason && harmony.score >= 0.85) reasons.push({ text: harmony.reason, strength: 0.8 });
+  const leather = leatherMatch(items, rules, prepared);
+  if (leather) {
+    color = clamp01(color + (leather.match ? 0.1 : -0.15));
+    if (leather.reason) reasons.push({ text: leather.reason, strength: 0.7 });
+  }
+  components.colorHarmony = color;
+
+  // Formality: distance outside the requested range, or coherence when no range was asked for.
+  const levels = items.filter((i) => i.category !== 'accessories').map((i) => prepared.info(i).formality);
+  if (levels.length > 0) {
+    const range = constraints.formality;
+    if (range) {
+      const fits = levels.map((l) => {
+        const d = formalityDistance(l, range);
+        return d === 0 ? 1 : d === 1 ? 0.45 : 0;
+      });
+      components.formalityFit = mean(fits);
+      if (components.formalityFit >= 0.9) {
+        const label = capitalize(FORMALITY_LABELS[toFormality(mean(levels))]);
+        reasons.push(
+          occasion
+            ? { text: `${label} pieces suit ${occasion.label.toLowerCase()}`, strength: 0.9 }
+            : { text: `Everything sits at a ${label.toLowerCase()} level, as asked`, strength: 0.5 },
+        );
+      }
+    } else {
+      const spread = Math.max(...levels) - Math.min(...levels);
+      components.formalityFit = spread <= 1 ? 1 : spread === 2 ? 0.6 : 0.3;
+    }
+  }
+
+  // Season fit: share of pieces suited to the season, plus layering for the climate.
+  if (constraints.seasons.length > 0) {
+    const share = mean(items.map((i) => (fitsSeasons(i, constraints.seasons) ? 1 : 0)));
+    const climate = climateFor(constraints.seasons, rules);
+    const slots = items.map(slotForItem);
+    const layered = slots.includes('outer') || slots.includes('mid');
+    const layering = climate === 'cold' ? (layered ? 1 : 0.3) : climate === 'warm' ? (slots.includes('outer') ? 0.2 : 1) : 1;
+    components.seasonFit = 0.75 * share + 0.25 * layering;
+    if (components.seasonFit >= 0.85) {
+      const seasonText = listWords(constraints.seasons);
+      const text =
+        climate === 'cold' && layered
+          ? `Layered up for ${seasonText}`
+          : climate === 'warm'
+            ? `Light pieces for ${seasonText}`
+            : `Every piece works in ${seasonText}`;
+      reasons.push({ text, strength: 0.6 });
+    }
+  }
+
+  // Style words (minimalist, monochrome…) and requested colors.
+  const styleParts: number[] = [];
+  for (const rule of styleWords) {
+    const parts: number[] = [];
+    if (rule.preferKeywords.length > 0 || rule.avoidKeywords.length > 0) {
+      parts.push(mean(infos.map((info) => keywordFit(info.words, rule.preferKeywords, rule.avoidKeywords))));
+    }
+    if (rule.preferNeutrals) parts.push(mean(infos.map((info) => (info.neutral ? 1 : 0))));
+    if (rule.monochrome) parts.push(harmony.monochrome ? 1 : 0.3);
+    if (rule.maxPieces !== null) parts.push(items.length <= rule.maxPieces ? 1 : 0.4);
+    const part = parts.length > 0 ? mean(parts) : 1;
+    styleParts.push(part);
+    if (part >= 0.8) {
+      const label = rule.label.toLowerCase();
+      const text = rule.monochrome
+        ? `One color family for a ${label} look`
+        : rule.maxPieces !== null
+          ? `Kept to ${items.length} pieces for a ${label} look`
+          : rule.preferNeutrals
+            ? `Neutral pieces keep it ${label}`
+            : `${capitalize(label)} pieces, as asked`;
+      reasons.push({ text, strength: 0.85 });
+    }
+  }
+  if (constraints.includeColors.length > 0) {
+    const present = new Set(infos.flatMap((info) => info.colors));
+    const found = constraints.includeColors.filter((c) => present.has(c));
+    styleParts.push(0.3 + (0.7 * found.length) / constraints.includeColors.length);
+    if (found.length > 0) reasons.push({ text: `Includes the ${listWords(found)} you asked for`, strength: 0.95 });
+  }
+  if (styleParts.length > 0) components.styleMatch = mean(styleParts);
+
+  // Occasion keywords and required categories.
+  if (occasion) {
+    let fit = mean(infos.map((info) => keywordFit(info.words, occasion.preferKeywords, occasion.avoidKeywords)));
+    for (const category of occasion.requireCategories) {
+      if (prepared.ownedCategories.has(category) && !items.some((i) => i.category === category)) fit *= 0.6;
+    }
+    components.occasionKeywords = fit;
+    const star = items.find((item) => occasion.preferKeywords.some((k) => itemMatches(prepared.info(item).words, k)));
+    if (star && fit >= 0.7) reasons.push({ text: `Right for ${occasion.label.toLowerCase()}: ${star.name || 'this piece'}`, strength: 0.55 });
+  }
+
+  // Feedback (👍/👎 on suggestions) and pairs that co-occur in saved outfits.
+  if (prepared.hasSignals) {
+    let raw = 0;
+    let pairCount = 0;
+    let liked = 0;
+    let saved = 0;
+    for (let i = 0; i < items.length; i += 1) {
+      for (let j = i + 1; j < items.length; j += 1) {
+        const a = items[i];
+        const b = items[j];
+        if (!a || !b) continue;
+        pairCount += 1;
+        const signal = prepared.pairSignal(a.id, b.id);
+        if (!signal) continue;
+        raw += Math.sign(signal.up - signal.down) + (signal.saved > 0 ? 0.5 : 0);
+        if (signal.up > signal.down) liked += 1;
+        if (signal.saved > 0) saved += 1;
+      }
+    }
+    raw /= Math.max(1, pairCount);
+    const exact = prepared.exactFeedback(setKey(items.map((i) => i.id)));
+    if (exact === 'up') raw += 1;
+    if (exact === 'down') raw -= 2;
+    components.feedback = clamp01(0.5 + raw / 2);
+    if (exact === 'up' || liked > 0) reasons.push({ text: 'Builds on looks you liked', strength: 0.75 });
+    else if (saved > 0) reasons.push({ text: "Pairs pieces you've saved together before", strength: 0.65 });
+  }
+
+  // Novelty: avoid repeating recent suggestions.
+  if (prepared.recentSets.length > 0) {
+    const ids = items.map((i) => i.id);
+    if (prepared.recentKeys.has(setKey(ids))) {
+      components.novelty = 0;
+    } else {
+      const overlap = Math.max(
+        ...prepared.recentSets.map((recent) => {
+          const shared = ids.filter((id) => recent.has(id)).length;
+          return shared / Math.max(1, new Set([...ids, ...recent]).size);
+        }),
+      );
+      components.novelty = 1 - 0.6 * overlap;
+    }
+  }
+
+  return {
+    score: weightedScore(components, rules.weights),
+    reasons: topReasons(reasons),
+    components,
+  };
+}
+
+function weightedScore(components: ScoreBreakdown['components'], weights: StyleRules['weights']): number {
+  let total = 0;
+  let weightSum = 0;
+  const applied: number[] = [];
+  for (const [key, value] of Object.entries(components) as [keyof StyleRules['weights'], number | undefined][]) {
+    if (value === undefined) continue;
+    applied.push(value);
+    const weight = Math.max(0, weights[key]);
+    total += weight * value;
+    weightSum += weight;
+  }
+  if (weightSum > 0) return clamp01(total / weightSum);
+  return applied.length > 0 ? clamp01(mean(applied)) : 0;
+}
+
+function topReasons(reasons: readonly Reason[]): string[] {
+  const seen = new Set<string>();
+  return [...reasons]
+    .sort((a, b) => b.strength - a.strength)
+    .filter((r) => (seen.has(r.text) ? false : (seen.add(r.text), true)))
+    .slice(0, MAX_REASONS)
+    .map((r) => r.text);
+}
+
+function mean(values: readonly number[]): number {
+  return values.length === 0 ? 0 : values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}

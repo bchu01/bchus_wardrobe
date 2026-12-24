@@ -7,6 +7,7 @@ import { OutfitCollage } from './OutfitCollage';
 import { OutfitDetailSheet } from './OutfitDetailSheet';
 import { OutfitEditorSheet } from './OutfitEditorSheet';
 import { GenerateOutfitSheet } from './GenerateOutfitSheet';
+import { StyleMeSheet } from './StyleMeSheet';
 import { resolvePieces, useOutfits } from './hooks';
 import wardrobeStyles from '../wardrobe/Wardrobe.module.css';
 import styles from './Outfits.module.css';
@@ -19,6 +20,7 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
   const [selectedId, setSelectedId] = useState<OutfitId | null>(null);
   const [editor, setEditor] = useState<EditorState>({ mode: 'closed' });
   const [generating, setGenerating] = useState(false);
+  const [styling, setStyling] = useState(false);
 
   const itemsById = useMemo(
     () => new Map<ItemId, ClothingItem>(items.status === 'ready' ? items.data.map((i) => [i.id, i]) : []),
@@ -34,7 +36,7 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
 
   return (
     <section className={wardrobeStyles.screen} aria-labelledby="outfits-title">
-      <header className={wardrobeStyles.header}>
+      <header className={`${wardrobeStyles.header} ${styles.outfitsHeader}`}>
         <div>
           <h1 id="outfits-title" className={wardrobeStyles.title}>
             Outfits
@@ -46,7 +48,10 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
           )}
         </div>
         {ready && hasItems && list.length > 0 && (
-          <div className={styles.headerActions}>
+          <div className={`${styles.headerActions} ${styles.headerActionsCompact}`}>
+            <Button variant="secondary" onClick={() => setStyling(true)}>
+              Style me
+            </Button>
             <Button variant="secondary" onClick={() => setGenerating(true)}>
               Generate
             </Button>
@@ -78,6 +83,9 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
               <Button onClick={() => setEditor({ mode: 'create' })}>Create outfit</Button>
               <Button variant="secondary" onClick={() => setGenerating(true)}>
                 Generate one
+              </Button>
+              <Button variant="secondary" onClick={() => setStyling(true)}>
+                Style me
               </Button>
             </div>
           ) : (
@@ -124,6 +132,16 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
             setSelectedId(saved.id);
           }}
           onClose={() => setGenerating(false)}
+        />
+      )}
+      {styling && items.status === 'ready' && (
+        <StyleMeSheet
+          wardrobe={items.data}
+          onSaved={(saved) => {
+            setStyling(false);
+            setSelectedId(saved.id);
+          }}
+          onClose={() => setStyling(false)}
         />
       )}
     </section>

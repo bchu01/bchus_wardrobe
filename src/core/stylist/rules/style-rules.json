@@ -1,0 +1,2387 @@
+{
+  "version": 2,
+  "updated": "2026-12-24",
+  "colors": [
+    {
+      "name": "black",
+      "aliases": [
+        "jet",
+        "onyx",
+        "ebony"
+      ],
+      "neutral": true,
+      "hue": null,
+      "lightness": "dark",
+      "temperature": "neutral"
+    },
+    {
+      "name": "white",
+      "aliases": [
+        "optic white",
+        "snow",
+        "bright white"
+      ],
+      "neutral": true,
+      "hue": null,
+      "lightness": "light",
+      "temperature": "neutral"
+    },
+    {
+      "name": "cream",
+      "aliases": [
+        "ivory",
+        "off-white",
+        "off white",
+        "ecru",
+        "oatmeal",
+        "bone",
+        "eggshell"
+      ],
+      "neutral": true,
+      "hue": 45,
+      "lightness": "light",
+      "temperature": "warm"
+    },
+    {
+      "name": "grey",
+      "aliases": [
+        "gray",
+        "heather grey",
+        "heather gray",
+        "light grey",
+        "light gray",
+        "slate",
+        "ash"
+      ],
+      "neutral": true,
+      "hue": null,
+      "lightness": "mid",
+      "temperature": "neutral"
+    },
+    {
+      "name": "charcoal",
+      "aliases": [
+        "dark grey",
+        "dark gray",
+        "graphite",
+        "gunmetal"
+      ],
+      "neutral": true,
+      "hue": null,
+      "lightness": "dark",
+      "temperature": "neutral"
+    },
+    {
+      "name": "silver",
+      "aliases": [
+        "metallic silver",
+        "chrome",
+        "pewter"
+      ],
+      "neutral": true,
+      "hue": null,
+      "lightness": "light",
+      "temperature": "cool"
+    },
+    {
+      "name": "navy",
+      "aliases": [
+        "navy blue",
+        "dark blue",
+        "midnight",
+        "midnight blue"
+      ],
+      "neutral": true,
+      "hue": 225,
+      "lightness": "dark",
+      "temperature": "cool"
+    },
+    {
+      "name": "denim",
+      "aliases": [
+        "indigo",
+        "chambray",
+        "jean",
+        "washed blue"
+      ],
+      "neutral": true,
+      "hue": 215,
+      "lightness": "mid",
+      "temperature": "cool"
+    },
+    {
+      "name": "beige",
+      "aliases": [
+        "sand",
+        "nude",
+        "ecru beige",
+        "biscuit"
+      ],
+      "neutral": true,
+      "hue": 38,
+      "lightness": "light",
+      "temperature": "warm"
+    },
+    {
+      "name": "taupe",
+      "aliases": [
+        "greige",
+        "mushroom",
+        "stone"
+      ],
+      "neutral": true,
+      "hue": 30,
+      "lightness": "mid",
+      "temperature": "neutral"
+    },
+    {
+      "name": "khaki",
+      "aliases": [
+        "chino",
+        "putty"
+      ],
+      "neutral": true,
+      "hue": 48,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "camel",
+      "aliases": [
+        "caramel",
+        "fawn"
+      ],
+      "neutral": true,
+      "hue": 33,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "tan",
+      "aliases": [
+        "light brown",
+        "saddle",
+        "honey"
+      ],
+      "neutral": true,
+      "hue": 30,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "cognac",
+      "aliases": [
+        "whiskey",
+        "chestnut",
+        "amber brown"
+      ],
+      "neutral": true,
+      "hue": 22,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "brown",
+      "aliases": [
+        "chocolate",
+        "dark brown",
+        "espresso",
+        "coffee",
+        "mocha"
+      ],
+      "neutral": true,
+      "hue": 25,
+      "lightness": "dark",
+      "temperature": "warm"
+    },
+    {
+      "name": "olive",
+      "aliases": [
+        "olive green",
+        "army green",
+        "military green",
+        "khaki green"
+      ],
+      "neutral": true,
+      "hue": 65,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "gold",
+      "aliases": [
+        "metallic gold",
+        "brass"
+      ],
+      "neutral": true,
+      "hue": 45,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "blue",
+      "aliases": [
+        "royal blue",
+        "cobalt",
+        "cobalt blue",
+        "electric blue"
+      ],
+      "neutral": false,
+      "hue": 215,
+      "lightness": "mid",
+      "temperature": "cool"
+    },
+    {
+      "name": "light blue",
+      "aliases": [
+        "sky blue",
+        "baby blue",
+        "powder blue",
+        "pale blue",
+        "ice blue"
+      ],
+      "neutral": false,
+      "hue": 205,
+      "lightness": "light",
+      "temperature": "cool"
+    },
+    {
+      "name": "teal",
+      "aliases": [
+        "petrol",
+        "dark teal",
+        "peacock"
+      ],
+      "neutral": false,
+      "hue": 182,
+      "lightness": "mid",
+      "temperature": "cool"
+    },
+    {
+      "name": "turquoise",
+      "aliases": [
+        "aqua",
+        "cyan",
+        "aquamarine"
+      ],
+      "neutral": false,
+      "hue": 174,
+      "lightness": "light",
+      "temperature": "cool"
+    },
+    {
+      "name": "green",
+      "aliases": [
+        "kelly green",
+        "forest green",
+        "bottle green",
+        "hunter green",
+        "emerald",
+        "emerald green"
+      ],
+      "neutral": false,
+      "hue": 135,
+      "lightness": "mid",
+      "temperature": "cool"
+    },
+    {
+      "name": "mint",
+      "aliases": [
+        "mint green",
+        "pistachio",
+        "seafoam"
+      ],
+      "neutral": false,
+      "hue": 150,
+      "lightness": "light",
+      "temperature": "cool"
+    },
+    {
+      "name": "sage",
+      "aliases": [
+        "sage green",
+        "eucalyptus",
+        "dusty green"
+      ],
+      "neutral": false,
+      "hue": 100,
+      "lightness": "light",
+      "temperature": "neutral"
+    },
+    {
+      "name": "burgundy",
+      "aliases": [
+        "maroon",
+        "wine",
+        "oxblood",
+        "bordeaux",
+        "plum red",
+        "merlot"
+      ],
+      "neutral": false,
+      "hue": 345,
+      "lightness": "dark",
+      "temperature": "warm"
+    },
+    {
+      "name": "red",
+      "aliases": [
+        "scarlet",
+        "crimson",
+        "cherry",
+        "brick red"
+      ],
+      "neutral": false,
+      "hue": 2,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "coral",
+      "aliases": [
+        "salmon",
+        "peach",
+        "apricot"
+      ],
+      "neutral": false,
+      "hue": 12,
+      "lightness": "light",
+      "temperature": "warm"
+    },
+    {
+      "name": "rust",
+      "aliases": [
+        "terracotta",
+        "burnt orange",
+        "copper",
+        "brick"
+      ],
+      "neutral": false,
+      "hue": 18,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "orange",
+      "aliases": [
+        "tangerine",
+        "pumpkin"
+      ],
+      "neutral": false,
+      "hue": 28,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "mustard",
+      "aliases": [
+        "ochre",
+        "mustard yellow",
+        "saffron"
+      ],
+      "neutral": false,
+      "hue": 44,
+      "lightness": "mid",
+      "temperature": "warm"
+    },
+    {
+      "name": "yellow",
+      "aliases": [
+        "lemon",
+        "butter",
+        "butter yellow",
+        "canary"
+      ],
+      "neutral": false,
+      "hue": 52,
+      "lightness": "light",
+      "temperature": "warm"
+    },
+    {
+      "name": "pink",
+      "aliases": [
+        "blush",
+        "rose",
+        "dusty pink",
+        "light pink",
+        "pastel pink"
+      ],
+      "neutral": false,
+      "hue": 340,
+      "lightness": "light",
+      "temperature": "warm"
+    },
+    {
+      "name": "magenta",
+      "aliases": [
+        "fuchsia",
+        "hot pink",
+        "raspberry"
+      ],
+      "neutral": false,
+      "hue": 320,
+      "lightness": "mid",
+      "temperature": "cool"
+    },
+    {
+      "name": "purple",
+      "aliases": [
+        "violet",
+        "plum",
+        "aubergine",
+        "eggplant",
+        "grape"
+      ],
+      "neutral": false,
+      "hue": 280,
+      "lightness": "dark",
+      "temperature": "cool"
+    },
+    {
+      "name": "lavender",
+      "aliases": [
+        "lilac",
+        "mauve",
+        "wisteria",
+        "pastel purple"
+      ],
+      "neutral": false,
+      "hue": 268,
+      "lightness": "light",
+      "temperature": "cool"
+    }
+  ],
+  "harmony": {
+    "maxAccentColors": 2,
+    "analogousWithin": 40,
+    "complementaryTolerance": 25,
+    "goodPairs": [
+      [
+        "navy",
+        "burgundy"
+      ],
+      [
+        "navy",
+        "camel"
+      ],
+      [
+        "navy",
+        "white"
+      ],
+      [
+        "navy",
+        "pink"
+      ],
+      [
+        "navy",
+        "mustard"
+      ],
+      [
+        "navy",
+        "red"
+      ],
+      [
+        "navy",
+        "green"
+      ],
+      [
+        "grey",
+        "pink"
+      ],
+      [
+        "grey",
+        "burgundy"
+      ],
+      [
+        "grey",
+        "lavender"
+      ],
+      [
+        "charcoal",
+        "light blue"
+      ],
+      [
+        "charcoal",
+        "burgundy"
+      ],
+      [
+        "black",
+        "white"
+      ],
+      [
+        "black",
+        "camel"
+      ],
+      [
+        "black",
+        "red"
+      ],
+      [
+        "denim",
+        "white"
+      ],
+      [
+        "denim",
+        "rust"
+      ],
+      [
+        "denim",
+        "mustard"
+      ],
+      [
+        "olive",
+        "cream"
+      ],
+      [
+        "olive",
+        "rust"
+      ],
+      [
+        "olive",
+        "navy"
+      ],
+      [
+        "olive",
+        "light blue"
+      ],
+      [
+        "khaki",
+        "light blue"
+      ],
+      [
+        "khaki",
+        "navy"
+      ],
+      [
+        "brown",
+        "light blue"
+      ],
+      [
+        "brown",
+        "cream"
+      ],
+      [
+        "brown",
+        "green"
+      ],
+      [
+        "camel",
+        "white"
+      ],
+      [
+        "camel",
+        "burgundy"
+      ],
+      [
+        "beige",
+        "white"
+      ],
+      [
+        "beige",
+        "brown"
+      ],
+      [
+        "sage",
+        "cream"
+      ],
+      [
+        "teal",
+        "coral"
+      ],
+      [
+        "blue",
+        "orange"
+      ],
+      [
+        "purple",
+        "mustard"
+      ],
+      [
+        "burgundy",
+        "cream"
+      ],
+      [
+        "green",
+        "gold"
+      ],
+      [
+        "pink",
+        "red"
+      ]
+    ],
+    "avoidPairs": [
+      [
+        "red",
+        "orange"
+      ],
+      [
+        "red",
+        "magenta"
+      ],
+      [
+        "orange",
+        "pink"
+      ],
+      [
+        "orange",
+        "purple"
+      ],
+      [
+        "red",
+        "green"
+      ],
+      [
+        "yellow",
+        "purple"
+      ],
+      [
+        "turquoise",
+        "orange"
+      ],
+      [
+        "mint",
+        "coral"
+      ]
+    ]
+  },
+  "formality": {
+    "byStyle": {
+      "lounge": 0,
+      "sport": 0,
+      "athleisure": 0,
+      "activewear": 0,
+      "outdoor": 1,
+      "casual": 1,
+      "streetwear": 1,
+      "boho": 1,
+      "workwear": 1,
+      "vintage": 1,
+      "minimalist": 1,
+      "smart": 2,
+      "smart casual": 2,
+      "business casual": 2,
+      "preppy": 2,
+      "business": 3,
+      "formal": 3,
+      "evening": 3,
+      "black tie": 3
+    },
+    "byKeyword": {
+      "tuxedo": 3,
+      "dinner jacket": 3,
+      "bow tie": 3,
+      "suit": 3,
+      "waistcoat": 3,
+      "tie": 3,
+      "gown": 3,
+      "evening dress": 3,
+      "cufflinks": 3,
+      "patent": 3,
+      "oxford": 3,
+      "oxfords": 3,
+      "derby": 2,
+      "derbies": 2,
+      "brogues": 2,
+      "pumps": 3,
+      "heels": 2,
+      "stilettos": 3,
+      "pocket square": 3,
+      "blazer": 2,
+      "sport coat": 2,
+      "trousers": 2,
+      "slacks": 2,
+      "dress pants": 2,
+      "pleated": 2,
+      "dress shirt": 2,
+      "button-down": 2,
+      "button down": 2,
+      "blouse": 2,
+      "silk": 2,
+      "cashmere": 2,
+      "merino": 2,
+      "turtleneck": 2,
+      "knit polo": 2,
+      "loafers": 2,
+      "chelsea boots": 2,
+      "chukka": 2,
+      "trench": 2,
+      "overcoat": 2,
+      "wool coat": 2,
+      "peacoat": 2,
+      "pencil skirt": 2,
+      "midi": 2,
+      "slip dress": 2,
+      "cocktail dress": 2,
+      "dress": 2,
+      "chinos": 2,
+      "cardigan": 2,
+      "polo": 1,
+      "jeans": 1,
+      "denim": 1,
+      "corduroy": 1,
+      "t-shirt": 1,
+      "tee": 1,
+      "henley": 1,
+      "flannel": 1,
+      "overshirt": 1,
+      "sweater": 1,
+      "jumper": 1,
+      "crewneck": 1,
+      "sweatshirt": 1,
+      "skirt": 1,
+      "jumpsuit": 1,
+      "shorts": 1,
+      "sneakers": 1,
+      "trainers": 1,
+      "boots": 1,
+      "ankle boots": 1,
+      "flats": 1,
+      "espadrilles": 1,
+      "boat shoes": 1,
+      "sandals": 1,
+      "bomber": 1,
+      "denim jacket": 1,
+      "leather jacket": 1,
+      "shacket": 1,
+      "parka": 1,
+      "puffer": 1,
+      "fleece": 1,
+      "rain jacket": 1,
+      "windbreaker": 1,
+      "anorak": 1,
+      "cap": 1,
+      "beanie": 1,
+      "tank top": 1,
+      "cargo": 1,
+      "hoodie": 0,
+      "joggers": 0,
+      "sweatpants": 0,
+      "trackpants": 0,
+      "track pants": 0,
+      "leggings": 0,
+      "bike shorts": 0,
+      "gym shorts": 0,
+      "running shoes": 0,
+      "slides": 0,
+      "flip-flops": 0,
+      "flip flops": 0,
+      "slippers": 0,
+      "pajamas": 0,
+      "pyjamas": 0,
+      "loungewear": 0,
+      "sports bra": 0,
+      "jersey": 0,
+      "swimsuit": 0,
+      "swim shorts": 0,
+      "bikini": 0,
+      "hiking": 0,
+      "trail": 0,
+      "running": 0,
+      "athletic": 0
+    },
+    "byCategory": {
+      "hats": 1,
+      "tops": 1,
+      "belts": 2,
+      "bottoms": 1,
+      "outerwear": 1,
+      "shoes": 1,
+      "accessories": 1,
+      "other": 1
+    },
+    "default": 1
+  },
+  "occasions": [
+    {
+      "id": "everyday",
+      "label": "Everyday casual",
+      "keywords": [
+        "everyday",
+        "casual day",
+        "day out",
+        "running errands",
+        "errands",
+        "weekend",
+        "hang out",
+        "hanging out",
+        "shopping",
+        "school run"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 1
+      },
+      "preferKeywords": [
+        "casual",
+        "jeans",
+        "t-shirt",
+        "sneakers",
+        "sweater",
+        "chinos"
+      ],
+      "avoidKeywords": [
+        "suit",
+        "tuxedo",
+        "gown",
+        "tie"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Comfortable basics in two or three colors look intentional without trying hard."
+    },
+    {
+      "id": "work",
+      "label": "Office / business casual",
+      "keywords": [
+        "work",
+        "office",
+        "workday",
+        "business casual",
+        "meeting",
+        "presentation",
+        "conference",
+        "client"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 2
+      },
+      "preferKeywords": [
+        "smart",
+        "chinos",
+        "trousers",
+        "blazer",
+        "button-down",
+        "loafers",
+        "blouse",
+        "cardigan",
+        "knit polo"
+      ],
+      "avoidKeywords": [
+        "hoodie",
+        "joggers",
+        "leggings",
+        "flip-flops",
+        "shorts",
+        "tank top",
+        "graphic",
+        "hiking",
+        "trail",
+        "running",
+        "athletic"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Aim for clean, pressed pieces in muted tones; one polished layer lifts the whole look."
+    },
+    {
+      "id": "interview",
+      "label": "Job interview",
+      "keywords": [
+        "interview",
+        "job interview",
+        "hiring",
+        "first day"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 3
+      },
+      "preferKeywords": [
+        "suit",
+        "blazer",
+        "trousers",
+        "dress shirt",
+        "blouse",
+        "loafers",
+        "oxford",
+        "smart",
+        "formal"
+      ],
+      "avoidKeywords": [
+        "hoodie",
+        "sneakers",
+        "joggers",
+        "shorts",
+        "graphic",
+        "ripped",
+        "flip-flops",
+        "logo",
+        "hiking",
+        "trail",
+        "running",
+        "athletic"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Dress one step smarter than the people who work there, and keep colors calm."
+    },
+    {
+      "id": "dinner",
+      "label": "Dinner out",
+      "keywords": [
+        "dinner",
+        "restaurant",
+        "evening out",
+        "night out",
+        "supper",
+        "drinks"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 2
+      },
+      "preferKeywords": [
+        "smart",
+        "blazer",
+        "knit",
+        "loafers",
+        "boots",
+        "dress",
+        "silk",
+        "dark jeans"
+      ],
+      "avoidKeywords": [
+        "joggers",
+        "gym",
+        "flip-flops",
+        "sweatpants",
+        "hiking",
+        "trail",
+        "running",
+        "athletic"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Darker colors and one refined texture read as evening-appropriate."
+    },
+    {
+      "id": "date",
+      "label": "Date",
+      "keywords": [
+        "date",
+        "date night",
+        "first date",
+        "romantic",
+        "anniversary"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 2
+      },
+      "preferKeywords": [
+        "smart",
+        "fitted",
+        "knit",
+        "leather jacket",
+        "boots",
+        "dress",
+        "silk"
+      ],
+      "avoidKeywords": [
+        "joggers",
+        "sweatpants",
+        "gym",
+        "flip-flops",
+        "baggy",
+        "hiking",
+        "trail",
+        "running",
+        "athletic"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Wear something that fits well and feels like you; a single accent color adds interest."
+    },
+    {
+      "id": "brunch",
+      "label": "Brunch",
+      "keywords": [
+        "brunch",
+        "coffee",
+        "cafe",
+        "café",
+        "lunch",
+        "farmers market"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 2
+      },
+      "preferKeywords": [
+        "casual",
+        "linen",
+        "chinos",
+        "sneakers",
+        "loafers",
+        "skirt",
+        "polo",
+        "cardigan"
+      ],
+      "avoidKeywords": [
+        "suit",
+        "tuxedo",
+        "gown",
+        "gym",
+        "hiking",
+        "trail",
+        "running"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms"
+      ],
+      "tip": "Relaxed but put-together: light colors and a clean pair of shoes go a long way."
+    },
+    {
+      "id": "party",
+      "label": "Party",
+      "keywords": [
+        "party",
+        "birthday",
+        "celebration",
+        "club",
+        "clubbing",
+        "going out",
+        "new year",
+        "holiday party"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 2
+      },
+      "preferKeywords": [
+        "statement",
+        "leather",
+        "satin",
+        "velvet",
+        "sequin",
+        "boots",
+        "heels",
+        "bold"
+      ],
+      "avoidKeywords": [
+        "gym",
+        "sweatpants",
+        "hiking"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "A party is a good excuse for one statement piece; keep the rest simple around it."
+    },
+    {
+      "id": "cocktail",
+      "label": "Cocktail / semi-formal",
+      "keywords": [
+        "cocktail",
+        "semi-formal",
+        "semi formal",
+        "gala",
+        "fundraiser",
+        "reception",
+        "dressy event"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 3
+      },
+      "preferKeywords": [
+        "suit",
+        "blazer",
+        "dress",
+        "cocktail dress",
+        "heels",
+        "loafers",
+        "oxford",
+        "silk",
+        "tie"
+      ],
+      "avoidKeywords": [
+        "jeans",
+        "sneakers",
+        "hoodie",
+        "shorts",
+        "t-shirt",
+        "flip-flops",
+        "hiking",
+        "trail",
+        "running",
+        "athletic"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Think tailored and dark, or a knee-to-midi dress; polished shoes finish it."
+    },
+    {
+      "id": "wedding-guest",
+      "label": "Wedding guest",
+      "keywords": [
+        "wedding",
+        "wedding guest",
+        "ceremony",
+        "engagement party",
+        "rehearsal dinner"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 3
+      },
+      "preferKeywords": [
+        "suit",
+        "blazer",
+        "dress",
+        "tie",
+        "loafers",
+        "oxford",
+        "heels",
+        "linen"
+      ],
+      "avoidKeywords": [
+        "jeans",
+        "sneakers",
+        "hoodie",
+        "shorts",
+        "flip-flops",
+        "all white",
+        "hiking",
+        "trail",
+        "running",
+        "athletic"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Follow the invitation's dress code and leave white to the couple."
+    },
+    {
+      "id": "black-tie",
+      "label": "Black tie / formal",
+      "keywords": [
+        "black tie",
+        "black-tie",
+        "formal event",
+        "formal",
+        "opera",
+        "ball",
+        "white tie"
+      ],
+      "formality": {
+        "min": 3,
+        "max": 3
+      },
+      "preferKeywords": [
+        "tuxedo",
+        "dinner jacket",
+        "bow tie",
+        "gown",
+        "suit",
+        "patent",
+        "oxford",
+        "formal"
+      ],
+      "avoidKeywords": [
+        "jeans",
+        "sneakers",
+        "hoodie",
+        "shorts",
+        "t-shirt",
+        "boots",
+        "casual"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "The most formal dress code: dark tailoring or a floor-length look, nothing casual."
+    },
+    {
+      "id": "funeral",
+      "label": "Funeral / memorial",
+      "keywords": [
+        "funeral",
+        "memorial",
+        "wake",
+        "service",
+        "mourning"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 3
+      },
+      "preferKeywords": [
+        "suit",
+        "blazer",
+        "trousers",
+        "dress",
+        "black",
+        "navy",
+        "charcoal",
+        "formal"
+      ],
+      "avoidKeywords": [
+        "bright",
+        "floral",
+        "graphic",
+        "jeans",
+        "sneakers",
+        "shorts",
+        "sport",
+        "hiking",
+        "trail",
+        "running"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Choose subdued dark colors and simple, respectful pieces; follow the family's wishes if stated."
+    },
+    {
+      "id": "worship",
+      "label": "Religious service",
+      "keywords": [
+        "church",
+        "mass",
+        "temple",
+        "mosque",
+        "synagogue",
+        "worship"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 2
+      },
+      "preferKeywords": [
+        "smart",
+        "trousers",
+        "chinos",
+        "blouse",
+        "dress",
+        "cardigan",
+        "loafers"
+      ],
+      "avoidKeywords": [
+        "shorts",
+        "tank top",
+        "flip-flops",
+        "graphic",
+        "gym",
+        "hiking",
+        "trail",
+        "running"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Modest, tidy pieces are a safe choice; local custom matters most."
+    },
+    {
+      "id": "beach",
+      "label": "Beach / pool",
+      "keywords": [
+        "beach",
+        "pool",
+        "poolside",
+        "seaside",
+        "resort",
+        "vacation",
+        "holiday",
+        "tropical",
+        "lake"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "preferKeywords": [
+        "linen",
+        "shorts",
+        "sandals",
+        "swim",
+        "tank top",
+        "t-shirt",
+        "espadrilles",
+        "hat",
+        "sunglasses"
+      ],
+      "avoidKeywords": [
+        "wool",
+        "parka",
+        "puffer",
+        "boots",
+        "suit",
+        "tie",
+        "turtleneck"
+      ],
+      "seasons": [
+        "summer"
+      ],
+      "requireCategories": [],
+      "tip": "Light, breathable fabrics in light colors, plus sun protection like a hat."
+    },
+    {
+      "id": "hike",
+      "label": "Hike / outdoors",
+      "keywords": [
+        "hike",
+        "hiking",
+        "trail",
+        "trek",
+        "camping",
+        "outdoors",
+        "mountain",
+        "nature walk"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "preferKeywords": [
+        "outdoor",
+        "hiking",
+        "fleece",
+        "rain jacket",
+        "boots",
+        "cargo",
+        "merino",
+        "technical",
+        "cap"
+      ],
+      "avoidKeywords": [
+        "jeans",
+        "denim",
+        "heels",
+        "loafers",
+        "suit",
+        "silk",
+        "dress"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "shoes",
+        "bottoms"
+      ],
+      "tip": "Supportive shoes and quick-drying layers you can add or remove beat cotton and denim."
+    },
+    {
+      "id": "gym",
+      "label": "Gym / workout",
+      "keywords": [
+        "gym",
+        "workout",
+        "work out",
+        "training",
+        "run",
+        "running",
+        "yoga",
+        "pilates",
+        "exercise",
+        "sport",
+        "sports"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 0
+      },
+      "preferKeywords": [
+        "sport",
+        "athletic",
+        "leggings",
+        "shorts",
+        "running shoes",
+        "trainers",
+        "tank top",
+        "sports bra",
+        "joggers"
+      ],
+      "avoidKeywords": [
+        "jeans",
+        "denim",
+        "leather",
+        "blazer",
+        "suit",
+        "boots",
+        "loafers",
+        "heels"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "shoes"
+      ],
+      "tip": "Stretchy, sweat-wicking pieces and proper athletic shoes come first."
+    },
+    {
+      "id": "travel",
+      "label": "Travel day",
+      "keywords": [
+        "travel",
+        "flight",
+        "airport",
+        "plane",
+        "road trip",
+        "train",
+        "commute"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "preferKeywords": [
+        "comfortable",
+        "stretch",
+        "joggers",
+        "sneakers",
+        "cardigan",
+        "sweater",
+        "layers",
+        "jacket"
+      ],
+      "avoidKeywords": [
+        "heels",
+        "tie",
+        "tuxedo",
+        "gown"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Comfortable, easy-on shoes and a removable layer for changing temperatures."
+    },
+    {
+      "id": "lounge",
+      "label": "Lounging at home",
+      "keywords": [
+        "lounge",
+        "lounging",
+        "home",
+        "at home",
+        "stay in",
+        "staying in",
+        "movie night",
+        "relax",
+        "chill",
+        "work from home",
+        "wfh"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "preferKeywords": [
+        "lounge",
+        "hoodie",
+        "sweatpants",
+        "joggers",
+        "cardigan",
+        "slippers",
+        "soft",
+        "knit"
+      ],
+      "avoidKeywords": [
+        "suit",
+        "tie",
+        "heels",
+        "blazer",
+        "boots"
+      ],
+      "seasons": [],
+      "requireCategories": [],
+      "tip": "Soft, relaxed pieces; matching tones keep loungewear looking tidy."
+    },
+    {
+      "id": "festival",
+      "label": "Concert / festival",
+      "keywords": [
+        "concert",
+        "festival",
+        "gig",
+        "show",
+        "live music"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "preferKeywords": [
+        "streetwear",
+        "denim",
+        "boots",
+        "sneakers",
+        "graphic",
+        "hat",
+        "shorts",
+        "bold"
+      ],
+      "avoidKeywords": [
+        "suit",
+        "tie",
+        "heels",
+        "silk",
+        "gown"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "shoes"
+      ],
+      "tip": "Expressive but practical: shoes you can stand in all day and a layer for later."
+    },
+    {
+      "id": "campus",
+      "label": "Class / campus",
+      "keywords": [
+        "class",
+        "campus",
+        "school",
+        "college",
+        "university",
+        "lecture",
+        "study"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 1
+      },
+      "preferKeywords": [
+        "casual",
+        "jeans",
+        "sweatshirt",
+        "sneakers",
+        "cardigan",
+        "overshirt",
+        "backpack"
+      ],
+      "avoidKeywords": [
+        "tuxedo",
+        "gown",
+        "suit"
+      ],
+      "seasons": [],
+      "requireCategories": [
+        "tops",
+        "bottoms",
+        "shoes"
+      ],
+      "tip": "Easy layers and comfortable shoes for moving between rooms all day."
+    }
+  ],
+  "styleWords": [
+    {
+      "id": "minimalist",
+      "label": "Minimalist",
+      "keywords": [
+        "minimalist",
+        "minimal",
+        "minimalistic",
+        "simple",
+        "clean",
+        "understated",
+        "capsule",
+        "quiet luxury"
+      ],
+      "maxPieces": 4,
+      "preferNeutrals": true,
+      "maxAccentColors": 1,
+      "monochrome": false,
+      "preferKeywords": [
+        "plain",
+        "solid",
+        "tailored",
+        "crewneck",
+        "white",
+        "black"
+      ],
+      "avoidKeywords": [
+        "graphic",
+        "logo",
+        "print",
+        "sequin",
+        "pattern"
+      ],
+      "formality": null,
+      "tip": "Few pieces, clean lines, and mostly neutral colors."
+    },
+    {
+      "id": "monochrome",
+      "label": "Monochrome / tonal",
+      "keywords": [
+        "monochrome",
+        "monochromatic",
+        "tonal",
+        "one color",
+        "single color",
+        "head to toe",
+        "all one color",
+        "matching set"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": 1,
+      "monochrome": true,
+      "preferKeywords": [
+        "knit",
+        "texture"
+      ],
+      "avoidKeywords": [
+        "print",
+        "multicolor"
+      ],
+      "formality": null,
+      "tip": "Stay in one color family and vary shade and texture so it doesn't look flat."
+    },
+    {
+      "id": "all-black",
+      "label": "All black",
+      "keywords": [
+        "all black",
+        "all-black",
+        "black on black",
+        "dark",
+        "goth"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": true,
+      "maxAccentColors": 0,
+      "monochrome": true,
+      "preferKeywords": [
+        "black",
+        "leather"
+      ],
+      "avoidKeywords": [
+        "pastel",
+        "bright"
+      ],
+      "formality": null,
+      "tip": "Mix fabrics like leather, knit, and cotton to give an all-black look depth."
+    },
+    {
+      "id": "colorful",
+      "label": "Colorful / bold",
+      "keywords": [
+        "colorful",
+        "colourful",
+        "bold",
+        "bright",
+        "vibrant",
+        "color block",
+        "colour block",
+        "pop of color",
+        "pop of colour",
+        "fun"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": 3,
+      "monochrome": false,
+      "preferKeywords": [
+        "bright",
+        "print",
+        "statement"
+      ],
+      "avoidKeywords": [],
+      "formality": null,
+      "tip": "Anchor bold colors with one neutral and pick shades that sit opposite or side by side on the color wheel."
+    },
+    {
+      "id": "neutral",
+      "label": "Neutral",
+      "keywords": [
+        "neutral",
+        "neutrals",
+        "earth tones",
+        "earthy",
+        "beige",
+        "muted",
+        "subtle"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": true,
+      "maxAccentColors": 0,
+      "monochrome": false,
+      "preferKeywords": [
+        "linen",
+        "knit",
+        "wool"
+      ],
+      "avoidKeywords": [
+        "neon",
+        "bright"
+      ],
+      "formality": null,
+      "tip": "Combine light and dark neutrals for contrast so the look doesn't wash out."
+    },
+    {
+      "id": "classic",
+      "label": "Classic / timeless",
+      "keywords": [
+        "classic",
+        "timeless",
+        "traditional",
+        "elegant",
+        "old money"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": true,
+      "maxAccentColors": 1,
+      "monochrome": false,
+      "preferKeywords": [
+        "blazer",
+        "trench",
+        "loafers",
+        "oxford",
+        "cashmere",
+        "chinos",
+        "button-down",
+        "navy",
+        "camel"
+      ],
+      "avoidKeywords": [
+        "graphic",
+        "neon",
+        "distressed",
+        "ripped"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 3
+      },
+      "tip": "Well-fitted staples in navy, camel, grey, and white never date."
+    },
+    {
+      "id": "preppy",
+      "label": "Preppy",
+      "keywords": [
+        "preppy",
+        "ivy",
+        "collegiate",
+        "country club"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": 2,
+      "monochrome": false,
+      "preferKeywords": [
+        "polo",
+        "oxford",
+        "button-down",
+        "chinos",
+        "cardigan",
+        "loafers",
+        "boat shoes",
+        "blazer",
+        "stripe"
+      ],
+      "avoidKeywords": [
+        "distressed",
+        "ripped",
+        "joggers"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 2
+      },
+      "tip": "Crisp collars, chinos, and navy with a cheerful accent color."
+    },
+    {
+      "id": "streetwear",
+      "label": "Streetwear",
+      "keywords": [
+        "streetwear",
+        "street",
+        "urban",
+        "hypebeast",
+        "skater",
+        "oversized"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": 2,
+      "monochrome": false,
+      "preferKeywords": [
+        "hoodie",
+        "sneakers",
+        "graphic",
+        "cargo",
+        "bomber",
+        "cap",
+        "oversized",
+        "streetwear"
+      ],
+      "avoidKeywords": [
+        "tie",
+        "tuxedo",
+        "oxford",
+        "pumps"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "tip": "Play with relaxed proportions and let one standout piece, often the sneakers, lead."
+    },
+    {
+      "id": "sporty",
+      "label": "Sporty / athleisure",
+      "keywords": [
+        "sporty",
+        "athleisure",
+        "athletic",
+        "active",
+        "activewear"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": 2,
+      "monochrome": false,
+      "preferKeywords": [
+        "sport",
+        "joggers",
+        "leggings",
+        "sneakers",
+        "track",
+        "zip",
+        "hoodie"
+      ],
+      "avoidKeywords": [
+        "tie",
+        "heels",
+        "oxford",
+        "silk"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "tip": "Clean athletic pieces worn with intent; matching tones keep it from looking like gym kit."
+    },
+    {
+      "id": "edgy",
+      "label": "Edgy",
+      "keywords": [
+        "edgy",
+        "rock",
+        "grunge",
+        "punk",
+        "moto",
+        "biker"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": true,
+      "maxAccentColors": 1,
+      "monochrome": false,
+      "preferKeywords": [
+        "leather",
+        "leather jacket",
+        "boots",
+        "black",
+        "denim",
+        "distressed",
+        "studded"
+      ],
+      "avoidKeywords": [
+        "pastel",
+        "preppy",
+        "boat shoes"
+      ],
+      "formality": {
+        "min": 1,
+        "max": 2
+      },
+      "tip": "Dark palette, leather, and boots; keep one piece clean so it still looks deliberate."
+    },
+    {
+      "id": "relaxed",
+      "label": "Relaxed / comfy",
+      "keywords": [
+        "relaxed",
+        "comfy",
+        "comfortable",
+        "cosy",
+        "laid back",
+        "laid-back",
+        "easy",
+        "effortless"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": null,
+      "monochrome": false,
+      "preferKeywords": [
+        "soft",
+        "knit",
+        "cardigan",
+        "sweater",
+        "joggers",
+        "sneakers",
+        "relaxed"
+      ],
+      "avoidKeywords": [
+        "tie",
+        "heels",
+        "stiff"
+      ],
+      "formality": {
+        "min": 0,
+        "max": 1
+      },
+      "tip": "Soft fabrics and easy fits; one structured piece keeps it from looking sloppy."
+    },
+    {
+      "id": "smart",
+      "label": "Smart / polished",
+      "keywords": [
+        "smart",
+        "sharp",
+        "polished",
+        "dressy",
+        "dressed up",
+        "put together",
+        "put-together",
+        "elevated",
+        "smart casual"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": 2,
+      "monochrome": false,
+      "preferKeywords": [
+        "blazer",
+        "trousers",
+        "loafers",
+        "button-down",
+        "knit",
+        "chinos",
+        "tailored"
+      ],
+      "avoidKeywords": [
+        "hoodie",
+        "sweatpants",
+        "flip-flops",
+        "graphic"
+      ],
+      "formality": {
+        "min": 2,
+        "max": 3
+      },
+      "tip": "Tailored shapes, leather shoes, and a tidy layer like a blazer or fine knit."
+    },
+    {
+      "id": "cozy",
+      "label": "Cozy / winter warm",
+      "keywords": [
+        "cozy",
+        "warm",
+        "snug",
+        "knitwear",
+        "chunky"
+      ],
+      "maxPieces": null,
+      "preferNeutrals": false,
+      "maxAccentColors": null,
+      "monochrome": false,
+      "preferKeywords": [
+        "knit",
+        "wool",
+        "cashmere",
+        "sweater",
+        "cardigan",
+        "fleece",
+        "boots",
+        "scarf",
+        "beanie",
+        "corduroy"
+      ],
+      "avoidKeywords": [
+        "linen",
+        "tank top",
+        "shorts",
+        "sandals"
+      ],
+      "formality": null,
+      "tip": "Chunky knits and warm textures layered in earthy or soft tones."
+    },
+    {
+      "id": "layered",
+      "label": "Layered",
+      "keywords": [
+        "layered",
+        "layers",
+        "layering",
+        "layer up"
+      ],
+      "maxPieces": 6,
+      "preferNeutrals": false,
+      "maxAccentColors": null,
+      "monochrome": false,
+      "preferKeywords": [
+        "overshirt",
+        "cardigan",
+        "jacket",
+        "coat",
+        "vest",
+        "knit"
+      ],
+      "avoidKeywords": [],
+      "formality": null,
+      "tip": "Build from a light base to a warmer mid layer and a weather-proof outer layer."
+    },
+    {
+      "id": "summery",
+      "label": "Summery / light",
+      "keywords": [
+        "summery",
+        "breezy",
+        "airy",
+        "light and fresh",
+        "fresh",
+        "resort wear"
+      ],
+      "maxPieces": 4,
+      "preferNeutrals": false,
+      "maxAccentColors": 2,
+      "monochrome": false,
+      "preferKeywords": [
+        "linen",
+        "cotton",
+        "shorts",
+        "sandals",
+        "espadrilles",
+        "t-shirt",
+        "white",
+        "light"
+      ],
+      "avoidKeywords": [
+        "wool",
+        "parka",
+        "puffer",
+        "fleece",
+        "turtleneck",
+        "boots"
+      ],
+      "formality": null,
+      "tip": "Breathable fabrics and lighter colors keep you cool."
+    }
+  ],
+  "seasonKeywords": {
+    "spring": [
+      "spring",
+      "springtime",
+      "mild",
+      "april",
+      "may",
+      "easter",
+      "showers"
+    ],
+    "summer": [
+      "summer",
+      "summertime",
+      "hot",
+      "heat",
+      "heatwave",
+      "sunny",
+      "humid",
+      "july",
+      "august",
+      "scorching"
+    ],
+    "autumn": [
+      "autumn",
+      "fall",
+      "crisp",
+      "september",
+      "october",
+      "november",
+      "thanksgiving",
+      "chilly"
+    ],
+    "winter": [
+      "winter",
+      "wintertime",
+      "cold",
+      "freezing",
+      "snow",
+      "snowy",
+      "frost",
+      "icy",
+      "december",
+      "january",
+      "february",
+      "christmas",
+      "ski"
+    ]
+  },
+  "categoryKeywords": {
+    "hats": [
+      "hat",
+      "hats",
+      "cap",
+      "caps",
+      "beanie",
+      "beanies",
+      "bucket hat",
+      "fedora",
+      "beret"
+    ],
+    "tops": [
+      "top",
+      "tops",
+      "shirt",
+      "shirts",
+      "tee",
+      "tees",
+      "t-shirt",
+      "t-shirts",
+      "tshirt",
+      "blouse",
+      "blouses",
+      "sweater",
+      "sweaters",
+      "jumper",
+      "hoodie",
+      "hoodies",
+      "polo",
+      "polos",
+      "tank",
+      "tank top",
+      "cardigan",
+      "knit",
+      "sweatshirt",
+      "turtleneck",
+      "henley",
+      "camisole"
+    ],
+    "belts": [
+      "belt",
+      "belts"
+    ],
+    "bottoms": [
+      "pants",
+      "trousers",
+      "jeans",
+      "chinos",
+      "shorts",
+      "skirt",
+      "skirts",
+      "slacks",
+      "leggings",
+      "joggers",
+      "sweatpants",
+      "cargos",
+      "bottoms"
+    ],
+    "outerwear": [
+      "jacket",
+      "jackets",
+      "coat",
+      "coats",
+      "blazer",
+      "blazers",
+      "parka",
+      "puffer",
+      "trench",
+      "overcoat",
+      "bomber",
+      "raincoat",
+      "gilet",
+      "vest",
+      "outerwear"
+    ],
+    "shoes": [
+      "shoes",
+      "shoe",
+      "sneakers",
+      "trainers",
+      "boots",
+      "loafers",
+      "heels",
+      "sandals",
+      "flats",
+      "oxfords",
+      "footwear"
+    ],
+    "accessories": [
+      "bag",
+      "bags",
+      "handbag",
+      "backpack",
+      "tote",
+      "watch",
+      "scarf",
+      "scarves",
+      "jewelry",
+      "jewellery",
+      "necklace",
+      "bracelet",
+      "earrings",
+      "ring",
+      "sunglasses",
+      "tie",
+      "gloves",
+      "accessories"
+    ],
+    "other": [
+      "dress",
+      "dresses",
+      "jumpsuit",
+      "romper",
+      "overalls",
+      "swimsuit",
+      "suit"
+    ]
+  },
+  "composition": {
+    "maxPieces": 6,
+    "matchingLeatherGroups": [
+      [
+        "brown",
+        "tan",
+        "cognac",
+        "camel",
+        "chocolate",
+        "chestnut",
+        "saddle",
+        "whiskey"
+      ],
+      [
+        "black"
+      ],
+      [
+        "burgundy",
+        "oxblood",
+        "wine",
+        "maroon"
+      ]
+    ],
+    "layerSeasons": [
+      "autumn",
+      "winter"
+    ],
+    "lightSeasons": [
+      "summer"
+    ]
+  },
+  "weights": {
+    "colorHarmony": 3,
+    "formalityFit": 3,
+    "seasonFit": 2,
+    "styleMatch": 2,
+    "occasionKeywords": 2,
+    "feedback": 1.5,
+    "novelty": 1
+  },
+  "sources": [
+    {
+      "title": "MasterClass: How to Dress for Any Occasion (dress codes)",
+      "url": "https://www.masterclass.com/articles/a-guide-to-dress-codes"
+    },
+    {
+      "title": "CBC: Demystifying dress codes",
+      "url": "https://amp.cbc.ca/life/thegoods/demystifying-dress-codes-what-to-wear-for-every-occasion-1.4295137"
+    },
+    {
+      "title": "Primer: Dress Codes, Explained",
+      "url": "https://www.primermagazine.com/2022/learn/dress-codes"
+    },
+    {
+      "title": "John Lewis: What common dress codes actually mean",
+      "url": "https://johnlewis.com/content/fashion/men/common-mens-dress-codes"
+    },
+    {
+      "title": "MasterClass: How to Match Clothes Using the Color Wheel",
+      "url": "https://www.masterclass.com/articles/how-to-match-clothes-using-the-color-wheel"
+    },
+    {
+      "title": "Gentleman's Gazette: How to Use the Color Wheel to Assemble Outfits",
+      "url": "https://www.gentlemansgazette.com/how-to-use-the-color-wheel-to-assemble-superior-outfits/"
+    },
+    {
+      "title": "Real Men Real Style: Color wheel for menswear",
+      "url": "https://www.realmenrealstyle.com/color-wheel-menswear/"
+    },
+    {
+      "title": "Stylist: The 60/30/10 outfit formula",
+      "url": "https://www.stylist.co.uk/fashion/60-30-10-outfit-formula/1120653"
+    },
+    {
+      "title": "Woman & Home: The three colour rule",
+      "url": "https://www.womanandhome.com/fashion/three-colour-rule/"
+    },
+    {
+      "title": "Who What Wear: How to master tonal dressing",
+      "url": "https://www.whowhatwear.com/how-to-wear-tonal-colors"
+    },
+    {
+      "title": "FashionBeans: The complete guide to tonal dressing",
+      "url": "https://www.fashionbeans.com/article/tonal-dressing-guide/"
+    },
+    {
+      "title": "Effortless Gent: How to match your belt and shoes",
+      "url": "https://effortlessgent.com/match-belt-shoes-guide/"
+    },
+    {
+      "title": "Gentleman's Gazette: How to pair belts, shoes and metal accessories",
+      "url": "https://www.gentlemansgazette.com/pair-belts-shoes-metal/"
+    },
+    {
+      "title": "REI: How to dress in cold weather (layering)",
+      "url": "https://www.rei.com/learn/expert-advice/how-to-dress-in-cold-weather.html"
+    },
+    {
+      "title": "REI: What to wear hiking",
+      "url": "https://www.rei.com/learn/expert-advice/how-to-choose-hiking-clothes.html"
+    },
+    {
+      "title": "Boston University Center for Career Development: Professional attire",
+      "url": "https://www.bu.edu/careers/how-to/professional-attire"
+    },
+    {
+      "title": "Monster: What to wear to a job interview",
+      "url": "https://www.monster.com/career-advice/article/what-to-wear-job-interview"
+    },
+    {
+      "title": "Moss: How to dress for every occasion",
+      "url": "https://moss.co.uk/inside-pocket/post/how-to-dress-for-every-occasion"
+    }
+  ]
+}
