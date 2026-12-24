@@ -1,0 +1,779 @@
+{
+  "version": 1,
+  "updated": "2026-12-24",
+  "addOnWeight": 0.3,
+  "staples": [
+    {
+      "id": "white-sneakers",
+      "label": "White sneakers",
+      "category": "shoes",
+      "colors": [
+        "white"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "minimalist"
+      ],
+      "seasons": [],
+      "keywords": [
+        "sneakers",
+        "trainers",
+        "tennis shoes",
+        "plimsolls",
+        "kicks"
+      ],
+      "why": "Clean white sneakers sit comfortably under jeans, chinos and even relaxed tailoring."
+    },
+    {
+      "id": "white-tee",
+      "label": "White T-shirt",
+      "category": "tops",
+      "colors": [
+        "white"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "minimalist"
+      ],
+      "seasons": [],
+      "keywords": [
+        "tee",
+        "t-shirt",
+        "tshirt"
+      ],
+      "why": "A plain white tee is the quiet base layer that lets every other piece do the talking."
+    },
+    {
+      "id": "black-tee",
+      "label": "Black T-shirt",
+      "category": "tops",
+      "colors": [
+        "black"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "minimalist",
+        "streetwear"
+      ],
+      "seasons": [],
+      "keywords": [
+        "tee",
+        "t-shirt",
+        "tshirt"
+      ],
+      "why": "A black tee reads a little sharper than white and hides wear well."
+    },
+    {
+      "id": "grey-tee",
+      "label": "Grey T-shirt",
+      "category": "tops",
+      "colors": [
+        "grey"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual"
+      ],
+      "seasons": [],
+      "keywords": [
+        "tee",
+        "t-shirt",
+        "tshirt"
+      ],
+      "why": "Heather grey is the easiest tee color to pair with both warm and cool tones."
+    },
+    {
+      "id": "white-oxford-shirt",
+      "label": "White oxford shirt",
+      "category": "tops",
+      "colors": [
+        "white"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "preppy"
+      ],
+      "seasons": [],
+      "keywords": [
+        "oxford",
+        "button-down",
+        "button down",
+        "button-up",
+        "button up",
+        "dress shirt",
+        "poplin"
+      ],
+      "why": "A crisp white button-down moves from jeans on the weekend to trousers at work."
+    },
+    {
+      "id": "light-blue-shirt",
+      "label": "Light blue shirt",
+      "category": "tops",
+      "colors": [
+        "light blue"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "preppy"
+      ],
+      "seasons": [],
+      "keywords": [
+        "oxford",
+        "button-down",
+        "button down",
+        "button-up",
+        "button up",
+        "dress shirt",
+        "poplin"
+      ],
+      "why": "Pale blue flatters most skin tones and pairs with navy, grey, khaki and brown."
+    },
+    {
+      "id": "grey-crewneck",
+      "label": "Grey crewneck sweater",
+      "category": "tops",
+      "colors": [
+        "grey"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "smart casual"
+      ],
+      "seasons": [
+        "autumn",
+        "winter",
+        "spring"
+      ],
+      "keywords": [
+        "sweater",
+        "jumper",
+        "crewneck",
+        "crew neck",
+        "knit",
+        "pullover"
+      ],
+      "why": "A grey knit layers over tees and shirts and goes with every neutral."
+    },
+    {
+      "id": "navy-crewneck",
+      "label": "Navy crewneck sweater",
+      "category": "tops",
+      "colors": [
+        "navy"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "smart casual"
+      ],
+      "seasons": [
+        "autumn",
+        "winter",
+        "spring"
+      ],
+      "keywords": [
+        "sweater",
+        "jumper",
+        "crewneck",
+        "crew neck",
+        "knit",
+        "pullover"
+      ],
+      "why": "Navy knitwear is a softer alternative to black that works with denim and chinos alike."
+    },
+    {
+      "id": "cream-knit",
+      "label": "Cream knit sweater",
+      "category": "tops",
+      "colors": [
+        "cream"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "minimalist"
+      ],
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "keywords": [
+        "sweater",
+        "jumper",
+        "crewneck",
+        "crew neck",
+        "knit",
+        "pullover",
+        "cable knit"
+      ],
+      "why": "A cream knit brightens dark winter outfits without adding a loud color."
+    },
+    {
+      "id": "black-turtleneck",
+      "label": "Black turtleneck",
+      "category": "tops",
+      "colors": [
+        "black"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "minimalist"
+      ],
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "keywords": [
+        "turtleneck",
+        "rollneck",
+        "roll neck",
+        "mock neck"
+      ],
+      "why": "A fine black turtleneck dresses up jeans and slides under a blazer or coat."
+    },
+    {
+      "id": "navy-polo",
+      "label": "Navy polo shirt",
+      "category": "tops",
+      "colors": [
+        "navy"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "preppy"
+      ],
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "keywords": [
+        "polo"
+      ],
+      "why": "A navy polo is a collared step up from a tee for warm days."
+    },
+    {
+      "id": "grey-hoodie",
+      "label": "Grey hoodie",
+      "category": "tops",
+      "colors": [
+        "grey"
+      ],
+      "formality": 0,
+      "styles": [
+        "lounge",
+        "casual",
+        "streetwear"
+      ],
+      "seasons": [],
+      "keywords": [
+        "hoodie",
+        "sweatshirt",
+        "hooded"
+      ],
+      "why": "A grey hoodie covers errands, travel and relaxed weekends."
+    },
+    {
+      "id": "dark-jeans",
+      "label": "Dark wash jeans",
+      "category": "bottoms",
+      "colors": [
+        "denim",
+        "navy"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual"
+      ],
+      "seasons": [],
+      "keywords": [
+        "jeans",
+        "denim"
+      ],
+      "why": "Dark denim is the most versatile pair of trousers most people own."
+    },
+    {
+      "id": "black-jeans",
+      "label": "Black jeans",
+      "category": "bottoms",
+      "colors": [
+        "black"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "streetwear",
+        "minimalist"
+      ],
+      "seasons": [],
+      "keywords": [
+        "jeans",
+        "denim"
+      ],
+      "why": "Black jeans give a sleeker, evening-ready alternative to blue denim."
+    },
+    {
+      "id": "navy-chinos",
+      "label": "Navy chinos",
+      "category": "bottoms",
+      "colors": [
+        "navy"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart casual",
+        "preppy"
+      ],
+      "seasons": [],
+      "keywords": [
+        "chinos",
+        "chino"
+      ],
+      "why": "Navy chinos sit between jeans and trousers and go with almost any top."
+    },
+    {
+      "id": "beige-chinos",
+      "label": "Beige chinos",
+      "category": "bottoms",
+      "colors": [
+        "beige",
+        "khaki",
+        "tan"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart casual",
+        "preppy"
+      ],
+      "seasons": [
+        "spring",
+        "summer",
+        "autumn"
+      ],
+      "keywords": [
+        "chinos",
+        "chino",
+        "khakis"
+      ],
+      "why": "Light chinos bring a warm, relaxed contrast to navy, white and blue tops."
+    },
+    {
+      "id": "black-trousers",
+      "label": "Black tailored trousers",
+      "category": "bottoms",
+      "colors": [
+        "black"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "minimalist"
+      ],
+      "seasons": [],
+      "keywords": [
+        "trousers",
+        "slacks",
+        "dress pants",
+        "tailored pants"
+      ],
+      "why": "Black trousers handle work, dinners and events with very little effort."
+    },
+    {
+      "id": "grey-trousers",
+      "label": "Grey wool trousers",
+      "category": "bottoms",
+      "colors": [
+        "grey",
+        "charcoal"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart"
+      ],
+      "seasons": [
+        "autumn",
+        "winter",
+        "spring"
+      ],
+      "keywords": [
+        "trousers",
+        "slacks",
+        "dress pants",
+        "tailored pants"
+      ],
+      "why": "Grey trousers pair with every shirt color and soften a navy blazer."
+    },
+    {
+      "id": "beige-shorts",
+      "label": "Beige shorts",
+      "category": "bottoms",
+      "colors": [
+        "beige",
+        "khaki"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual"
+      ],
+      "seasons": [
+        "summer"
+      ],
+      "keywords": [
+        "shorts",
+        "chino shorts"
+      ],
+      "why": "Neutral shorts make warm-weather outfits from the tops you already own."
+    },
+    {
+      "id": "brown-leather-shoes",
+      "label": "Brown leather shoes",
+      "category": "shoes",
+      "colors": [
+        "brown",
+        "tan",
+        "cognac"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "smart casual"
+      ],
+      "seasons": [],
+      "keywords": [
+        "loafers",
+        "derby",
+        "derbies",
+        "brogues",
+        "oxfords",
+        "leather shoes",
+        "dress shoes"
+      ],
+      "why": "Brown leather shoes work with chinos, jeans and most suits except black tie."
+    },
+    {
+      "id": "black-leather-shoes",
+      "label": "Black leather shoes",
+      "category": "shoes",
+      "colors": [
+        "black"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "formal"
+      ],
+      "seasons": [],
+      "keywords": [
+        "loafers",
+        "derby",
+        "derbies",
+        "brogues",
+        "oxfords",
+        "leather shoes",
+        "dress shoes"
+      ],
+      "why": "Black leather shoes cover interviews, weddings and formal evenings."
+    },
+    {
+      "id": "brown-boots",
+      "label": "Brown leather boots",
+      "category": "shoes",
+      "colors": [
+        "brown",
+        "tan",
+        "cognac"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "workwear"
+      ],
+      "seasons": [
+        "autumn",
+        "winter",
+        "spring"
+      ],
+      "keywords": [
+        "boots",
+        "chelsea boots",
+        "chukka",
+        "chukkas"
+      ],
+      "why": "Brown boots add weight and texture to jeans and chinos in cooler months."
+    },
+    {
+      "id": "black-ankle-boots",
+      "label": "Black ankle boots",
+      "category": "shoes",
+      "colors": [
+        "black"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart casual",
+        "minimalist"
+      ],
+      "seasons": [
+        "autumn",
+        "winter",
+        "spring"
+      ],
+      "keywords": [
+        "ankle boots",
+        "chelsea boots",
+        "boots"
+      ],
+      "why": "Sleek black boots dress up dark denim and suit trousers just as well."
+    },
+    {
+      "id": "navy-blazer",
+      "label": "Navy blazer",
+      "category": "outerwear",
+      "colors": [
+        "navy"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "smart casual"
+      ],
+      "seasons": [],
+      "keywords": [
+        "blazer",
+        "sport coat",
+        "sports jacket"
+      ],
+      "why": "An unstructured navy blazer instantly smartens jeans, chinos and trousers."
+    },
+    {
+      "id": "denim-jacket",
+      "label": "Denim jacket",
+      "category": "outerwear",
+      "colors": [
+        "denim",
+        "blue"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual"
+      ],
+      "seasons": [
+        "spring",
+        "summer",
+        "autumn"
+      ],
+      "keywords": [
+        "denim jacket",
+        "jean jacket",
+        "trucker"
+      ],
+      "why": "A denim jacket is a light layer that works over almost any casual outfit."
+    },
+    {
+      "id": "trench-coat",
+      "label": "Neutral trench coat",
+      "category": "outerwear",
+      "colors": [
+        "beige",
+        "camel",
+        "khaki"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "smart casual"
+      ],
+      "seasons": [
+        "spring",
+        "autumn"
+      ],
+      "keywords": [
+        "trench",
+        "mac",
+        "raincoat"
+      ],
+      "why": "A classic trench handles rain and transitional weather over both casual and smart looks."
+    },
+    {
+      "id": "wool-overcoat",
+      "label": "Charcoal wool overcoat",
+      "category": "outerwear",
+      "colors": [
+        "charcoal",
+        "grey",
+        "camel",
+        "navy"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart"
+      ],
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "keywords": [
+        "overcoat",
+        "wool coat",
+        "topcoat",
+        "peacoat",
+        "top coat"
+      ],
+      "why": "A neutral wool coat covers everything from jeans to suits in winter."
+    },
+    {
+      "id": "black-leather-jacket",
+      "label": "Black leather jacket",
+      "category": "outerwear",
+      "colors": [
+        "black"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "streetwear"
+      ],
+      "seasons": [
+        "spring",
+        "autumn"
+      ],
+      "keywords": [
+        "leather jacket",
+        "biker",
+        "moto"
+      ],
+      "why": "A black leather jacket gives simple tees and jeans an edge."
+    },
+    {
+      "id": "black-belt",
+      "label": "Black leather belt",
+      "category": "belts",
+      "colors": [
+        "black"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "casual"
+      ],
+      "seasons": [],
+      "keywords": [
+        "belt"
+      ],
+      "why": "A plain black belt finishes black shoes and darker outfits."
+    },
+    {
+      "id": "brown-belt",
+      "label": "Brown leather belt",
+      "category": "belts",
+      "colors": [
+        "brown",
+        "tan",
+        "cognac"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "casual"
+      ],
+      "seasons": [],
+      "keywords": [
+        "belt"
+      ],
+      "why": "A brown belt matches brown shoes and boots and suits casual denim."
+    },
+    {
+      "id": "grey-beanie",
+      "label": "Grey knit beanie",
+      "category": "hats",
+      "colors": [
+        "grey",
+        "charcoal"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual"
+      ],
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "keywords": [
+        "beanie",
+        "knit hat",
+        "toque",
+        "watch cap"
+      ],
+      "why": "A neutral beanie keeps you warm without fighting the rest of the outfit."
+    },
+    {
+      "id": "navy-cap",
+      "label": "Navy baseball cap",
+      "category": "hats",
+      "colors": [
+        "navy"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "sport"
+      ],
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "keywords": [
+        "cap",
+        "baseball cap"
+      ],
+      "why": "A navy cap is the low-key option for sunny casual days."
+    },
+    {
+      "id": "black-bag",
+      "label": "Black everyday bag",
+      "category": "accessories",
+      "colors": [
+        "black"
+      ],
+      "formality": 1,
+      "styles": [
+        "casual",
+        "minimalist"
+      ],
+      "seasons": [],
+      "keywords": [
+        "tote",
+        "crossbody",
+        "bag",
+        "backpack",
+        "messenger"
+      ],
+      "why": "A simple black bag carries your things without clashing with anything."
+    },
+    {
+      "id": "silver-watch",
+      "label": "Simple silver watch",
+      "category": "accessories",
+      "colors": [
+        "silver"
+      ],
+      "formality": 2,
+      "styles": [
+        "smart",
+        "minimalist"
+      ],
+      "seasons": [],
+      "keywords": [
+        "watch"
+      ],
+      "why": "A clean watch is a small finishing touch that suits both casual and smart outfits."
+    }
+  ]
+}
