@@ -1,8 +1,9 @@
 import { useEffect, useId, useState, type ChangeEvent } from 'react';
-import { useBackupService } from '../../app/RepositoryContext';
+import { useBackupService, useWardrobeRepository } from '../../app/RepositoryContext';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import { BackupValidationError, backupFileName, parseBackup, summarizeBackup } from '../../core/storage/backup';
+import { canShareFiles, deliverFiles, photoFileName } from '../../core/services/shareFiles';
 import { pluralize } from '../../core/utils/format';
 import styles from './Backup.module.css';
 
@@ -17,6 +18,7 @@ interface StorageInfo {
 
 export function BackupSheet({ onClose }: { onClose: () => void }) {
   const backup = useBackupService();
+  const wardrobe = useWardrobeRepository();
   const importId = useId();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [lastExport, setLastExport] = useState<string | null>(readLastExport);
@@ -29,8 +31,8 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
       const data = await backup.exportBackup();
       const now = new Date();
       const file = new File([JSON.stringify(data)], backupFileName(now), { type: 'application/json' });
-      const delivered = await deliverFile(file);
-      if (!delivered) {
+      const delivered = await deliverFiles([file], file.name);
+      if (delivered === 'cancelled' || delivered === 'unsupported') {
         setStatus({ kind: 'idle' });
         return;
       }
@@ -43,6 +45,35 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
     } catch (error) {
       console.error('Backup export failed', error);
       setStatus({ kind: 'error', message: 'The backup could not be created. Please try again.' });
+    }
+  };
+
+  const saveAllPhotos = async () => {
+    setStatus({ kind: 'busy', message: 'Preparing photos…' });
+    try {
+      const items = await wardrobe.listItems();
+      const files: File[] = [];
+      for (const item of items) {
+        const image = await wardrobe.getImage(item.imageId);
+        if (!image) continue;
+        const type = image.original.type || 'image/jpeg';
+        files.push(new File([image.original], photoFileName(item.name, type, `-${item.id.slice(0, 4)}`), { type }));
+      }
+      if (files.length === 0) {
+        setStatus({ kind: 'done', message: 'There are no photos to save yet.' });
+        return;
+      }
+      const result = await deliverFiles(files);
+      setStatus(
+        result === 'shared'
+          ? { kind: 'done', message: `Shared ${pluralize(files.length, 'photo')}. Choose “Save Images” to put them in Photos.` }
+          : result === 'cancelled'
+            ? { kind: 'idle' }
+            : { kind: 'error', message: 'This browser can’t save several photos at once. Use Save photo on each item instead.' },
+      );
+    } catch (error) {
+      console.error('Saving photos failed', error);
+      setStatus({ kind: 'error', message: 'The photos could not be prepared. Please try again.' });
     }
   };
 
@@ -103,6 +134,18 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className={styles.section}>
+          <h3 className={styles.heading}>Save photos to your camera roll</h3>
+          <p className={styles.text}>
+            Optional extra copy of your original clothing photos in the Photos app. App updates don’t delete your
+            wardrobe, but this keeps the pictures even if the app’s data is ever cleared. (Photos alone can’t restore
+            item details or outfits — use Export for that.)
+          </p>
+          <Button variant="secondary" block disabled={busy || !canShareFiles([new File([], 'x.jpg', { type: 'image/jpeg' })])} onClick={() => void saveAllPhotos()}>
+            Save all photos
+          </Button>
+        </section>
+
+        <section className={styles.section}>
           <h3 className={styles.heading}>Restore</h3>
           <p className={styles.text}>Replaces everything in the app with a backup file. You’ll be asked to confirm.</p>
           <label htmlFor={importId} className={styles.fileButton} aria-disabled={busy}>
@@ -126,32 +169,6 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
       </div>
     </Sheet>
   );
-}
-
-/**
- * Hands the file to the user. On iPhone the share sheet ("Save to Files") is the reliable route;
- * elsewhere a normal download. Returns false if the user cancelled the share sheet.
- */
-async function deliverFile(file: File): Promise<boolean> {
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: file.name });
-      return true;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return false;
-      console.warn('Share failed, falling back to download', error);
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Give the browser time to start the download before releasing the blob.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return true;
 }
 
 function useStorageInfo(): StorageInfo {
@@ -193,3 +210,4 @@ function formatDate(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? 'an unknown date' : date.toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
+

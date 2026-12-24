@@ -3,6 +3,7 @@ import { useWardrobeRepository } from '../../app/RepositoryContext';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import { CATEGORY_LABELS, LAYER_LABELS, type ClothingItem } from '../../core/models/clothing';
+import { deliverFiles, photoFileName } from '../../core/services/shareFiles';
 import { ItemThumbnail } from './ItemThumbnail';
 import styles from './Wardrobe.module.css';
 
@@ -16,6 +17,30 @@ export function ItemDetailSheet({ item, onEdit, onClose }: ItemDetailSheetProps)
   const repository = useWardrobeRepository();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+
+  const savePhoto = async () => {
+    setError(null);
+    setSaveNote(null);
+    try {
+      const image = await repository.getImage(item.imageId);
+      if (!image) throw new Error('Image missing');
+      // The original photo, plus the background-removed PNG when there is one.
+      const files = [new File([image.original], photoFileName(item.name, image.original.type), { type: image.original.type })];
+      if (image.cutout) {
+        files.push(new File([image.cutout], photoFileName(item.name, 'image/png', '-cutout'), { type: 'image/png' }));
+      }
+      let result = await deliverFiles(files);
+      if (result === 'unsupported') {
+        const [original] = files;
+        if (original) result = await deliverFiles([original]);
+      }
+      if (result === 'downloaded') setSaveNote('Photo downloaded.');
+    } catch (cause) {
+      console.error('Saving photo failed', cause);
+      setError('The photo could not be saved. Please try again.');
+    }
+  };
 
   const remove = async () => {
     if (!window.confirm(`Delete “${item.name}”? This removes it and its photo from this device.`)) return;
@@ -71,6 +96,14 @@ export function ItemDetailSheet({ item, onEdit, onClose }: ItemDetailSheetProps)
             {error}
           </p>
         )}
+        {saveNote && (
+          <p className={styles.hint} role="status">
+            {saveNote}
+          </p>
+        )}
+        <Button variant="secondary" block onClick={() => void savePhoto()}>
+          Save photo
+        </Button>
         <Button variant="danger" block onClick={() => void remove()} disabled={deleting}>
           {deleting ? 'Deleting…' : 'Delete item'}
         </Button>

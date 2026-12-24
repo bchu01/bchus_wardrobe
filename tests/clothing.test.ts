@@ -92,3 +92,12 @@ describe('pluralize', () => {
     expect(pluralize(2, 'piece')).toBe('2 pieces');
   });
 });
+
+describe('photoFileName', () => {
+  it('slugifies names and picks an extension from the type', async () => {
+    const { photoFileName } = await import('../src/core/services/shareFiles');
+    expect(photoFileName('Navy Oxford Shirt!', 'image/jpeg')).toBe('navy-oxford-shirt.jpg');
+    expect(photoFileName('Tee', 'image/png', '-cutout')).toBe('tee-cutout.png');
+    expect(photoFileName('  ', 'image/heic')).toBe('clothing.heic');
+  });
+});
