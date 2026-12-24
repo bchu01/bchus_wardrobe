@@ -8,6 +8,7 @@ import {
   MAX_STYLIST_FEEDBACK,
   UnknownFeedbackItemsError,
 } from '../src/core/storage/stylistFeedbackRepository';
+import { outfitFeedbackPrompt } from '../src/core/stylist/feedbackSignals';
 import { DexieWardrobeRepository, type ProcessedImage } from '../src/core/storage/wardrobeRepository';
 import { first } from './fixtures';
 
@@ -137,5 +138,67 @@ describe('DexieStylistFeedbackRepository', () => {
     const remaining = await feedback.listFeedback();
     expect(remaining.map((f) => f.id)).toEqual([jeansOnly.id, both.id]);
     expect(remaining.find((f) => f.id === both.id)?.itemIds).toEqual([jeans]);
+  });
+
+  describe('tried-outfit ratings', () => {
+    it('replaces an earlier rating instead of duplicating it', async () => {
+      const { wardrobe, feedback } = setup();
+      const tee = await addItem(wardrobe, 'Tee');
+      const jeans = await addItem(wardrobe, 'Jeans');
+      const outfit = { id: 'o1', itemIds: [tee, jeans] };
+
+      const first_ = await feedback.rateOutfit(outfit, 'up');
+      const second = await feedback.rateOutfit(outfit, 'down');
+
+      expect(first_).toMatchObject({ itemIds: [tee, jeans], rating: 'up', prompt: outfitFeedbackPrompt('o1') });
+      const all = await feedback.listFeedback();
+      expect(all.map((f) => f.id)).toEqual([second?.id]);
+      expect(await feedback.listOutfitRatings()).toEqual(new Map([['o1', 'down']]));
+    });
+
+    it('removes a rating with null and leaves suggestion feedback alone', async () => {
+      const { wardrobe, feedback } = setup();
+      const tee = await addItem(wardrobe, 'Tee');
+      const suggestion = await feedback.addFeedback({ itemIds: [tee], rating: 'up', prompt: 'casual' });
+      await feedback.rateOutfit({ id: 'o1', itemIds: [tee] }, 'up');
+      await feedback.rateOutfit({ id: 'o2', itemIds: [tee] }, 'down');
+
+      expect(await feedback.rateOutfit({ id: 'o1', itemIds: [tee] }, null)).toBeNull();
+
+      expect(await feedback.listOutfitRatings()).toEqual(new Map([['o2', 'down']]));
+      expect((await feedback.listFeedback()).some((f) => f.id === suggestion.id)).toBe(true);
+    });
+
+    it('rejects unknown items and keeps the previous rating', async () => {
+      const { wardrobe, feedback } = setup();
+      const tee = await addItem(wardrobe, 'Tee');
+      await feedback.rateOutfit({ id: 'o1', itemIds: [tee] }, 'up');
+
+      const attempt = feedback.rateOutfit({ id: 'o1', itemIds: [tee, 'ghost'] }, 'down');
+      await expect(attempt).rejects.toBeInstanceOf(UnknownFeedbackItemsError);
+      expect(await feedback.listOutfitRatings()).toEqual(new Map([['o1', 'up']]));
+      await expect(feedback.rateOutfit({ id: 'o1', itemIds: [] }, 'up')).rejects.toBeInstanceOf(InvalidFeedbackError);
+    });
+
+    it('still enforces the cap', async () => {
+      const { db, wardrobe, feedback } = setup();
+      const tee = await addItem(wardrobe, 'Tee');
+      await db.stylistFeedback.bulkAdd(
+        Array.from({ length: MAX_STYLIST_FEEDBACK }, (_, i) => ({
+          id: `old-${i}`,
+          itemIds: [tee],
+          rating: 'up' as const,
+          prompt: '',
+          createdAt: new Date(Date.parse('2025-01-01T00:00:00Z') + i * 1000).toISOString(),
+        })),
+      );
+
+      await feedback.rateOutfit({ id: 'o1', itemIds: [tee] }, 'up');
+
+      const all = await feedback.listFeedback();
+      expect(all).toHaveLength(MAX_STYLIST_FEEDBACK);
+      expect(first(all).prompt).toBe(outfitFeedbackPrompt('o1'));
+      expect(all.some((f) => f.id === 'old-0')).toBe(false);
+    });
   });
 });

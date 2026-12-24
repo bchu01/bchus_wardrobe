@@ -21,6 +21,7 @@ import {
 } from "../../core/models/clothing";
 import type { Outfit } from "../../core/models/outfit";
 import { UnknownItemsError } from "../../core/storage/outfitRepository";
+import { countOutfitRatings } from "../../core/stylist/feedbackSignals";
 import { DEFAULT_RULES } from "../../core/stylist/rules";
 import { createRulesStylist } from "../../core/stylist/rulesStylist";
 import type {
@@ -142,6 +143,11 @@ export function StyleMeSheet({
   useEffect(() => {
     void loadFeedback();
   }, [loadFeedback]);
+
+  const outfitRatingCount = useMemo(
+    () => countOutfitRatings(feedback),
+    [feedback],
+  );
 
   const context = (recentSets: readonly ItemId[][]): StylistContext => ({
     wardrobe,
@@ -349,6 +355,12 @@ export function StyleMeSheet({
           Suggestions are made on this device from your own wardrobe using style
           rules. Nothing is uploaded.
         </p>
+        {outfitRatingCount > 0 && (
+          <p className={styles.note}>
+            Using your {outfitRatingCount} outfit{" "}
+            {outfitRatingCount === 1 ? "rating" : "ratings"}.
+          </p>
+        )}
 
         <form className={styles.styleForm} onSubmit={submit}>
           <label className={wardrobeStyles.field}>
