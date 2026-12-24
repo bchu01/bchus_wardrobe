@@ -25,6 +25,7 @@ import { ImageImportError, processImportedImage } from '../../core/services/imag
 import { requestPersistentStorage } from '../../core/services/persistentStorage';
 import { ItemNotFoundError, type ProcessedImage } from '../../core/storage/wardrobeRepository';
 import { ItemThumbnail } from './ItemThumbnail';
+import { useStoredImage } from './hooks';
 import styles from './Wardrobe.module.css';
 
 type PhotoState =
@@ -77,6 +78,13 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
   const isEdit = item !== undefined;
 
   const [photo, setPhoto] = useState<PhotoState>(item ? { status: 'existing', imageId: item.imageId } : { status: 'empty' });
+  // Loaded only to know whether an existing photo already has a cutout, and to reprocess its original.
+  const existingImage = useStoredImage(item?.imageId ?? NO_IMAGE);
+  const existingData = existingImage.status === 'ready' ? existingImage.data : undefined;
+  const [removeBgChoice, setRemoveBgChoice] = useState<boolean | null>(null);
+  const removeBg =
+    removeBgChoice ?? (photo.status === 'existing' ? Boolean(existingData?.cutout) : readRemoveBackgroundPreference());
+  const [cutoutNote, setCutoutNote] = useState<string | null>(null);
   const [values, setValues] = useState<FormValues>(item ? valuesFromItem(item) : EMPTY_VALUES);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -90,20 +98,35 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
   const hasPhoto = photo.status === 'ready' || photo.status === 'existing';
   const canSave = hasPhoto && values.category !== null && !saving && (!isEdit || dirty);
 
-  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = ''; // allow picking the same file again
-    if (!file) return; // user cancelled the picker
+  const process = async (source: Blob, removeBackground: boolean) => {
     const previous = photo;
     setPhoto({ status: 'processing' });
+    setCutoutNote(null);
     try {
-      setPhoto({ status: 'ready', image: await processImportedImage(file) });
+      const result = await processImportedImage(source, { removeBackground });
+      setPhoto({ status: 'ready', image: result.image });
+      setCutoutNote(result.cutoutNote);
       setDirty(true);
     } catch (error) {
       console.error('Photo import failed', error);
       const message = error instanceof ImageImportError ? error.message : 'Something went wrong reading that photo.';
       setPhoto({ status: 'error', message, previous });
     }
+  };
+
+  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // allow picking the same file again
+    if (!file) return; // user cancelled the picker
+    void process(file, removeBg);
+  };
+
+  const toggleRemoveBackground = (enabled: boolean) => {
+    setRemoveBgChoice(enabled);
+    writeRemoveBackgroundPreference(enabled);
+    // Re-run on the untouched original so turning it off restores the full photo.
+    const source = photo.status === 'ready' ? photo.image.original : photo.status === 'existing' ? existingData?.original : undefined;
+    if (source) void process(source, enabled);
   };
 
   const requestClose = () => {
@@ -145,6 +168,21 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     >
       <div className={styles.form}>
         <PhotoPicker photo={photo} alt={values.name || 'Clothing photo'} onFile={handleFile} />
+        <label className={styles.switchRow}>
+          <input
+            type="checkbox"
+            role="switch"
+            className={styles.switch}
+            checked={removeBg}
+            disabled={photo.status === 'processing' || (photo.status === 'existing' && !existingData)}
+            onChange={(e) => toggleRemoveBackground(e.target.checked)}
+          />
+          <span>
+            <span className={styles.switchLabel}>Remove background</span>
+            <span className={styles.switchHint}>Crops to the clothing and saves a transparent PNG. Works best on a plain surface.</span>
+          </span>
+        </label>
+        {cutoutNote && <p className={styles.hint}>{cutoutNote}</p>}
 
         <SingleChoiceChips
           legend="Category (required)"
@@ -233,6 +271,26 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
   );
 }
 
+const NO_IMAGE = '';
+const REMOVE_BG_KEY = 'wardrobe:removeBackground';
+
+// Per-device convenience setting; defaults to on. Storage failures are harmless.
+function readRemoveBackgroundPreference(): boolean {
+  try {
+    return localStorage.getItem(REMOVE_BG_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function writeRemoveBackgroundPreference(enabled: boolean) {
+  try {
+    localStorage.setItem(REMOVE_BG_KEY, String(enabled));
+  } catch (error) {
+    console.warn('Could not remember background setting', error);
+  }
+}
+
 /** Small inline "add your own value" input (Enter or the Add button). Values are lowercased. */
 function AddValueField({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd: (value: string) => void }) {
   const [text, setText] = useState('');
@@ -292,7 +350,12 @@ function PhotoPicker({ photo, alt, onFile }: PhotoPickerProps) {
     <div className={styles.photoPicker}>
       <div className={styles.photoFrame}>
         {shown.status === 'ready' && (
-          <BlobImage blob={shown.image.thumbnail} alt={alt} className={styles.photoPreview} />
+          <BlobImage
+            blob={shown.image.cutout ?? shown.image.thumbnail}
+            alt={alt}
+            className={styles.photoPreview}
+            data-cutout={shown.image.cutout ? 'true' : undefined}
+          />
         )}
         {shown.status === 'existing' && <ItemThumbnail imageId={shown.imageId} alt={alt} />}
         {(shown.status === 'empty' || shown.status === 'processing') && (

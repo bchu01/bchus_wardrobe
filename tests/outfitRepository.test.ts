@@ -27,6 +27,7 @@ function setup(name = freshName()) {
 
 const image = (): ProcessedImage => ({
   original: new Blob([new Uint8Array([1])], { type: 'image/jpeg' }),
+  cutout: null,
   thumbnail: new Blob([new Uint8Array([2])], { type: 'image/jpeg' }),
   width: 10,
   height: 10,

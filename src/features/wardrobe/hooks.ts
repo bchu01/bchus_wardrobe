@@ -30,6 +30,7 @@ export function useStoredImage(imageId: ImageId): LoadState<StoredImage | undefi
 
   useEffect(() => {
     let cancelled = false;
+    if (!imageId) return; // nothing to load
     repository.getImage(imageId).then(
       (data) => !cancelled && setState({ id: imageId, value: { status: 'ready', data } }),
       (error: unknown) => {
@@ -42,6 +43,7 @@ export function useStoredImage(imageId: ImageId): LoadState<StoredImage | undefi
     };
   }, [repository, imageId]);
 
+  if (!imageId) return { status: 'ready', data: undefined };
   // Ignore results that belong to a previous imageId.
   return state && state.id === imageId ? state.value : { status: 'loading' };
 }

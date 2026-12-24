@@ -88,9 +88,14 @@ export interface ClothingItem {
 
 export interface StoredImage {
   id: ImageId;
-  /** The photo as imported. Preserved for future non-destructive edits (crop etc.). */
+  /** The photo as imported. Always preserved, so background removal can be redone or undone. */
   original: Blob;
-  /** Small JPEG used in grids. */
+  /**
+   * Transparent PNG with the background removed and cropped to the garment, or null/absent when
+   * not applied (older records have no field). Shown instead of the original when present.
+   */
+  cutout?: Blob | null;
+  /** Small image used in grids: PNG when a cutout exists (keeps transparency), else JPEG. */
   thumbnail: Blob;
   width: number;
   height: number;

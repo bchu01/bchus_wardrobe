@@ -24,6 +24,7 @@ afterEach(async () => {
 // Synthetic bytes only — never real wardrobe photos in fixtures.
 const image = (): ProcessedImage => ({
   original: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpeg' }),
+  cutout: null,
   thumbnail: new Blob([new Uint8Array([5, 6])], { type: 'image/jpeg' }),
   width: 4032,
   height: 3024,

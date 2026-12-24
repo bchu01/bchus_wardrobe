@@ -21,6 +21,8 @@ interface BackupImage {
   height: number;
   createdAt: string;
   original: EncodedBlob;
+  /** Optional: absent in backups made before background removal existed. */
+  cutout?: EncodedBlob | null;
   thumbnail: EncodedBlob;
 }
 
@@ -77,6 +79,7 @@ async function encodeImage(image: StoredImage): Promise<BackupImage> {
     height: image.height,
     createdAt: image.createdAt,
     original: await encodeBlob(image.original),
+    cutout: image.cutout ? await encodeBlob(image.cutout) : null,
     thumbnail: await encodeBlob(image.thumbnail),
   };
 }
@@ -192,18 +195,19 @@ function checkItem(value: unknown, index: number): ClothingItem {
 function checkImage(value: unknown, index: number): BackupImage {
   const where = `photo ${index + 1}`;
   if (!isRecord(value)) throw invalid(where);
-  const { id, width, height, createdAt, original, thumbnail } = value;
+  const { id, width, height, createdAt, original, cutout, thumbnail } = value;
   if (
     !isString(id) ||
     typeof width !== 'number' ||
     typeof height !== 'number' ||
     !isString(createdAt) ||
     !isEncodedBlob(original) ||
+    !(cutout === undefined || cutout === null || isEncodedBlob(cutout)) ||
     !isEncodedBlob(thumbnail)
   ) {
     throw invalid(where);
   }
-  return { id, width, height, createdAt, original, thumbnail };
+  return { id, width, height, createdAt, original, cutout: cutout ?? null, thumbnail };
 }
 
 function checkOutfit(value: unknown, index: number): Outfit {
@@ -260,6 +264,7 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     height: image.height,
     createdAt: image.createdAt,
     original: decodeBlob(image.original, `photo ${image.id}`),
+    cutout: image.cutout ? decodeBlob(image.cutout, `photo ${image.id}`) : null,
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));
 

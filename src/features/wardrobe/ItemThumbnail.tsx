@@ -22,8 +22,9 @@ export function ItemThumbnail({ imageId, alt, variant = 'thumbnail' }: ItemThumb
     );
   }
 
-  const { original, thumbnail } = image.data;
-  const blob = variant === 'original' ? original : thumbnail;
+  const { original, cutout, thumbnail } = image.data;
+  // Prefer the background-removed cutout for full-size display; the original is kept untouched.
+  const blob = variant === 'original' ? (cutout ?? original) : thumbnail;
   return (
     <BlobImage
       key={variant}
@@ -31,6 +32,7 @@ export function ItemThumbnail({ imageId, alt, variant = 'thumbnail' }: ItemThumb
       alt={alt}
       className={variant === 'original' ? styles.detailImage : styles.tileImage}
       decoding="async"
+      data-cutout={cutout ? 'true' : undefined}
       onError={(event) => {
         // e.g. a HEIC original in a browser that cannot decode it: show the JPEG thumbnail instead.
         const img = event.currentTarget;

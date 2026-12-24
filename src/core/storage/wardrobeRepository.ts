@@ -12,6 +12,7 @@ import type { WardrobeDatabase } from './database';
 
 export interface ProcessedImage {
   original: Blob;
+  cutout: Blob | null;
   thumbnail: Blob;
   width: number;
   height: number;
@@ -64,6 +65,7 @@ export class DexieWardrobeRepository implements WardrobeRepository {
     const storedImage: StoredImage = {
       id: createId(),
       original: image.original,
+      cutout: image.cutout,
       thumbnail: image.thumbnail,
       width: image.width,
       height: image.height,

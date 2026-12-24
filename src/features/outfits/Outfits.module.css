@@ -290,3 +290,11 @@
   color: var(--color-danger);
   font-size: 14px;
 }
+
+/* Background-removed cutouts float on a neutral tile instead of being cropped. */
+.collageCell img[data-cutout='true'],
+.pieceMedia img[data-cutout='true'],
+.pickerMedia img[data-cutout='true'] {
+  object-fit: contain;
+  padding: 8%;
+}

@@ -30,6 +30,8 @@ afterEach(async () => {
 // Synthetic bytes, including values > 127 to exercise binary encoding.
 const image = (seed: number): ProcessedImage => ({
   original: new Blob([new Uint8Array([seed, 200, 255, 0, 17])], { type: 'image/jpeg' }),
+  // Odd seeds get a background-removed PNG cutout, even ones don't.
+  cutout: seed % 2 === 1 ? new Blob([new Uint8Array([137, 80, 78, 71, seed])], { type: 'image/png' }) : null,
   thumbnail: new Blob([new Uint8Array([seed, 128])], { type: 'image/jpeg' }),
   width: 400,
   height: 300,
@@ -69,6 +71,10 @@ describe('backup round trip', () => {
     if (!restored) throw new Error('image not restored');
     expect(new Uint8Array(await restored.original.arrayBuffer())).toEqual(new Uint8Array([1, 200, 255, 0, 17]));
     expect(restored.original.type).toBe('image/jpeg');
+    expect(restored.cutout?.type).toBe('image/png');
+    if (!restored.cutout) throw new Error('cutout not restored');
+    expect(new Uint8Array(await restored.cutout.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71, 1]));
+    expect((await target.wardrobe.getImage(source.shirt.imageId))?.cutout).toBeNull();
   });
 
   it('replaces existing data rather than merging', async () => {
@@ -92,6 +98,16 @@ describe('backup round trip', () => {
 
     await expect(restoreBackup(target.db, backup)).rejects.toBeInstanceOf(BackupValidationError);
     expect((await target.wardrobe.listItems()).map((i) => i.name)).toEqual(['Keep me']);
+  });
+});
+
+describe('older backups', () => {
+  it('accept photos without a cutout field', async () => {
+    const source = await seeded();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { images: Record<string, unknown>[] };
+    for (const img of json.images) delete img.cutout;
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.images.every((i) => i.cutout === null)).toBe(true);
   });
 });
 
