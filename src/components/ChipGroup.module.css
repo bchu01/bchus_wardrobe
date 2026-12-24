@@ -22,6 +22,9 @@
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: 36px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
@@ -35,4 +38,17 @@
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--color-on-accent);
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgb(128 128 128 / 0.5);
+  flex: none;
+}
+
+/* Custom color without a known swatch: a neutral split dot. */
+.swatch[data-unknown='true'] {
+  background: conic-gradient(#d8d2c8 0 50%, #7d776e 0);
 }

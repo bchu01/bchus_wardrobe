@@ -3,6 +3,8 @@ import styles from './ChipGroup.module.css';
 export interface ChipOption<T extends string> {
   value: T;
   label: string;
+  /** Optional CSS color shown as a dot before the label (e.g. for color chips). */
+  swatch?: string | null;
 }
 
 interface ChipFieldsetProps<T extends string> {
@@ -25,6 +27,14 @@ function ChipFieldset<T extends string>({ legend, options, isSelected, onToggle 
             aria-pressed={isSelected(option.value)}
             onClick={() => onToggle(option.value)}
           >
+            {option.swatch !== undefined && (
+              <span
+                className={styles.swatch}
+                style={option.swatch ? { background: option.swatch } : undefined}
+                data-unknown={option.swatch ? undefined : 'true'}
+                aria-hidden="true"
+              />
+            )}
             {option.label}
           </button>
         ))}

@@ -119,7 +119,7 @@ describe('parseBackup validation', () => {
 
   it('rejects damaged records and broken references', async () => {
     const badCategory = await validBackupObject();
-    first(badCategory.items).category = 'hats';
+    first(badCategory.items).category = 'socks';
     rejects(badCategory, /item 1 is not valid/);
 
     const missingPhoto = await validBackupObject();

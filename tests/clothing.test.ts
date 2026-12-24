@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCategory, normalizeDraft, parseTags, type ClothingItemDraft } from '../src/core/models/clothing';
+import { CATEGORIES, isCategory, normalizeDraft, parseTags, swatchFor, type ClothingItemDraft } from '../src/core/models/clothing';
 import { fitWithin, ImageImportError } from '../src/core/services/imageProcessing';
 
 const draft = (overrides: Partial<ClothingItemDraft> = {}): ClothingItemDraft => ({
@@ -41,10 +41,31 @@ describe('normalizeDraft', () => {
   });
 });
 
+describe('categories', () => {
+  it('lists hats first and belts between tops and bottoms', () => {
+    expect(CATEGORIES.slice(0, 4)).toEqual(['hats', 'tops', 'belts', 'bottoms']);
+  });
+
+  it('drops a layer on categories that are not layered', () => {
+    expect(normalizeDraft(draft({ category: 'belts', layer: 'outer' })).layer).toBeNull();
+    expect(normalizeDraft(draft({ category: 'tops', layer: 'mid' })).layer).toBe('mid');
+    expect(normalizeDraft(draft({ category: 'hats' })).name).toBe('Hat');
+  });
+});
+
+describe('swatchFor', () => {
+  it('uses known swatches, then valid CSS color names, else null', () => {
+    expect(swatchFor('navy')).toBe('#1f2d4d');
+    expect(swatchFor('teal', (v) => v === 'teal')).toBe('teal');
+    expect(swatchFor('forest green', (v) => v === 'forestgreen')).toBe('forestgreen');
+    expect(swatchFor('heather')).toBeNull();
+  });
+});
+
 describe('isCategory', () => {
   it('accepts known categories only', () => {
     expect(isCategory('bottoms')).toBe(true);
-    expect(isCategory('hats')).toBe(false);
+    expect(isCategory('socks')).toBe(false);
   });
 });
 

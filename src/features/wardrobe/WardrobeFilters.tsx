@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { MultiChoiceChips, toOptions } from '../../components/ChipGroup';
 import { Sheet } from '../../components/Sheet';
+import { colorOptions } from '../../components/colorOptions';
 import { CATEGORIES, CATEGORY_LABELS, type Category, type ClothingItem } from '../../core/models/clothing';
 import {
   collectFacets,
@@ -100,7 +101,7 @@ function FilterSheet({ items, filter, onChange, onClose }: WardrobeFiltersProps 
         {facets.colors.length > 0 && (
           <MultiChoiceChips
             legend="Colors"
-            options={toOptions(facets.colors)}
+            options={colorOptions(facets.colors)}
             value={filter.colors}
             onChange={(colors) => onChange({ ...filter, colors })}
           />

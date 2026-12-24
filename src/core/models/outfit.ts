@@ -1,18 +1,20 @@
-import type { Category, ClothingItem, ItemId, Layer } from './clothing';
+import { LAYERED_CATEGORIES, type Category, type ClothingItem, type ItemId, type Layer } from './clothing';
 
 export type OutfitId = string;
 
 /**
  * Display/organization order of an outfit's pieces, top to bottom of a body:
- * outer → mid → base layers of the upper body, then bottoms, shoes, accessories.
+ * hat, outer → mid → base layers, belt, bottoms, shoes, then accessories.
  */
-export const OUTFIT_SLOTS = ['outer', 'mid', 'base', 'bottoms', 'shoes', 'accessories', 'other'] as const;
+export const OUTFIT_SLOTS = ['hat', 'outer', 'mid', 'base', 'belt', 'bottoms', 'shoes', 'accessories', 'other'] as const;
 export type OutfitSlot = (typeof OUTFIT_SLOTS)[number];
 
 export const SLOT_LABELS: Record<OutfitSlot, string> = {
+  hat: 'Hat',
   outer: 'Outer layer',
   mid: 'Mid layer',
   base: 'Base layer',
+  belt: 'Belt',
   bottoms: 'Bottoms',
   shoes: 'Shoes',
   accessories: 'Accessories',
@@ -38,12 +40,14 @@ export interface OutfitDraft {
 }
 
 /**
- * Where an item belongs in an outfit. An explicit layer wins; otherwise the category decides
- * (outerwear defaults to the outer layer, tops to the base layer).
+ * Where an item belongs in an outfit. For layered garments (tops, outerwear, other) an explicit
+ * layer wins; otherwise the category decides (outerwear → outer layer, tops → base layer).
  */
 export function slotForItem(item: Pick<ClothingItem, 'category' | 'layer'>): OutfitSlot {
-  if (item.layer) return item.layer satisfies Layer;
+  if (item.layer && LAYERED_CATEGORIES.includes(item.category)) return item.layer satisfies Layer;
   const byCategory: Record<Category, OutfitSlot> = {
+    hats: 'hat',
+    belts: 'belt',
     tops: 'base',
     outerwear: 'outer',
     bottoms: 'bottoms',

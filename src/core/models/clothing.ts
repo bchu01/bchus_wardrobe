@@ -4,7 +4,8 @@
  * so the grid can load lightweight records without pulling full-size photos.
  */
 
-export const CATEGORIES = ['tops', 'bottoms', 'outerwear', 'shoes', 'accessories', 'other'] as const;
+/** Display order: hat first, belt between tops and bottoms. Adding a category needs no DB migration (not an index change). */
+export const CATEGORIES = ['hats', 'tops', 'belts', 'bottoms', 'outerwear', 'shoes', 'accessories', 'other'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export const LAYERS = ['base', 'mid', 'outer'] as const;
@@ -13,26 +14,47 @@ export type Layer = (typeof LAYERS)[number];
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
 
-/** Suggested values; users may also enter their own. */
-export const SUGGESTED_COLORS = [
-  'black',
-  'white',
-  'grey',
-  'navy',
-  'blue',
-  'beige',
-  'brown',
-  'green',
-  'red',
-  'pink',
-  'yellow',
-  'purple',
-] as const;
+/** Suggested colors with display swatches; users may also add their own color names. */
+export const COLOR_SWATCHES = {
+  black: '#1c1c1c',
+  white: '#f7f7f5',
+  cream: '#efe6d2',
+  grey: '#9a9a9a',
+  navy: '#1f2d4d',
+  blue: '#3f6fb5',
+  'light blue': '#a9c6e8',
+  beige: '#d8c7a8',
+  khaki: '#b7a77a',
+  brown: '#6e4b32',
+  olive: '#6b6b3a',
+  green: '#3d7a4f',
+  burgundy: '#6d1f2f',
+  red: '#c0392b',
+  pink: '#e8a1b6',
+  orange: '#e07b39',
+  yellow: '#e9c84a',
+  purple: '#6f4a8e',
+} as const;
+
+export const SUGGESTED_COLORS = Object.keys(COLOR_SWATCHES) as (keyof typeof COLOR_SWATCHES)[];
+
+/** A CSS color for a color name: our swatch for known names, else the name itself if it's a valid CSS color. */
+export function swatchFor(color: string, isCssColor: (value: string) => boolean = () => false): string | null {
+  const known = (COLOR_SWATCHES as Record<string, string>)[color];
+  if (known) return known;
+  const compact = color.replace(/\s+/g, '');
+  return isCssColor(compact) ? compact : null;
+}
+
+/** Categories where the base/mid/outer layer choice is meaningful. */
+export const LAYERED_CATEGORIES: readonly Category[] = ['tops', 'outerwear', 'other'];
 
 export const SUGGESTED_STYLES = ['casual', 'smart', 'formal', 'sport', 'lounge', 'outdoor'] as const;
 
 export const CATEGORY_LABELS: Record<Category, string> = {
+  hats: 'Hats',
   tops: 'Tops',
+  belts: 'Belts',
   bottoms: 'Bottoms',
   outerwear: 'Outerwear',
   shoes: 'Shoes',
@@ -106,6 +128,8 @@ export function normalizeDraft(draft: ClothingItemDraft): ClothingItemDraft {
   const unique = (values: string[]) => [...new Set(values.map((v) => v.trim().toLowerCase()).filter(Boolean))];
   return {
     ...draft,
+    // Layer only applies to garments that are actually worn in layers.
+    layer: LAYERED_CATEGORIES.includes(draft.category) ? draft.layer : null,
     name: draft.name.trim() || defaultItemName(draft),
     colors: unique(draft.colors),
     seasons: [...new Set(draft.seasons)],
@@ -118,7 +142,9 @@ export function normalizeDraft(draft: ClothingItemDraft): ClothingItemDraft {
 function defaultItemName(draft: ClothingItemDraft): string {
   const color = draft.colors[0]?.trim();
   const singular: Record<Category, string> = {
+    hats: 'Hat',
     tops: 'Top',
+    belts: 'Belt',
     bottoms: 'Bottoms',
     outerwear: 'Jacket',
     shoes: 'Shoes',

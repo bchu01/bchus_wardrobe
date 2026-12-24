@@ -4,9 +4,11 @@ import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
 import { MultiChoiceChips, SingleChoiceChips, toOptions } from '../../components/ChipGroup';
 import { Sheet } from '../../components/Sheet';
+import { colorOptions } from '../../components/colorOptions';
 import {
   CATEGORIES,
   CATEGORY_LABELS,
+  LAYERED_CATEGORIES,
   LAYERS,
   LAYER_LABELS,
   SEASONS,
@@ -163,19 +165,28 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
           />
         </label>
 
-        <SingleChoiceChips
-          legend="Layer"
-          allowNone
-          options={toOptions(LAYERS, LAYER_LABELS)}
-          value={values.layer}
-          onChange={(v) => update('layer', v)}
-        />
-        <MultiChoiceChips
-          legend="Colors"
-          options={toOptions(withExisting(SUGGESTED_COLORS, values.colors))}
-          value={values.colors}
-          onChange={(v) => update('colors', v)}
-        />
+        {values.category !== null && LAYERED_CATEGORIES.includes(values.category) && (
+          <SingleChoiceChips
+            legend="Layer"
+            allowNone
+            options={toOptions(LAYERS, LAYER_LABELS)}
+            value={values.layer}
+            onChange={(v) => update('layer', v)}
+          />
+        )}
+        <div className={styles.colorField}>
+          <MultiChoiceChips
+            legend="Colors"
+            options={colorOptions(withExisting(SUGGESTED_COLORS, values.colors))}
+            value={values.colors}
+            onChange={(v) => update('colors', v)}
+          />
+          <AddValueField
+            label="Add a color"
+            placeholder="e.g. teal, heather grey"
+            onAdd={(color) => update('colors', values.colors.includes(color) ? values.colors : [...values.colors, color])}
+          />
+        </div>
         <MultiChoiceChips
           legend="Seasons"
           options={toOptions(SEASONS)}
@@ -219,6 +230,40 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
         {hasPhoto && values.category === null && <p className={styles.hint}>Choose a category to save.</p>}
       </div>
     </Sheet>
+  );
+}
+
+/** Small inline "add your own value" input (Enter or the Add button). Values are lowercased. */
+function AddValueField({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd: (value: string) => void }) {
+  const [text, setText] = useState('');
+  const submit = () => {
+    const value = text.trim().toLowerCase();
+    if (!value) return;
+    onAdd(value);
+    setText('');
+  };
+  return (
+    <div className={styles.addValue}>
+      <input
+        className={styles.input}
+        aria-label={label}
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        autoComplete="off"
+        autoCapitalize="none"
+        enterKeyHint="done"
+      />
+      <Button variant="secondary" onClick={submit} disabled={!text.trim()}>
+        Add
+      </Button>
+    </div>
   );
 }
 

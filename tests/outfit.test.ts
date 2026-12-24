@@ -12,18 +12,27 @@ describe('slotForItem', () => {
     expect(slotForItem({ category: 'tops', layer: null })).toBe('base');
     expect(slotForItem({ category: 'outerwear', layer: null })).toBe('outer');
     expect(slotForItem({ category: 'shoes', layer: null })).toBe('shoes');
+    expect(slotForItem({ category: 'hats', layer: null })).toBe('hat');
+    expect(slotForItem({ category: 'belts', layer: null })).toBe('belt');
+  });
+
+  it('ignores a layer on non-layered categories', () => {
+    expect(slotForItem({ category: 'hats', layer: 'outer' })).toBe('hat');
+    expect(slotForItem({ category: 'bottoms', layer: 'base' })).toBe('bottoms');
   });
 });
 
 describe('groupBySlot', () => {
-  it('orders groups outer → base → bottoms → shoes and omits empty slots', () => {
+  it('orders groups hat → outer → base → belt → bottoms → shoes and omits empty slots', () => {
     const shoes = makeItem({ category: 'shoes' });
     const tee = makeItem({ category: 'tops' });
     const coat = makeItem({ category: 'outerwear' });
     const jeans = makeItem({ category: 'bottoms' });
-    const groups = groupBySlot([shoes, tee, coat, jeans]);
-    expect(groups.map((g) => g.slot)).toEqual(['outer', 'base', 'bottoms', 'shoes']);
-    expect(groups[1]?.items).toEqual([tee]);
+    const belt = makeItem({ category: 'belts' });
+    const cap = makeItem({ category: 'hats' });
+    const groups = groupBySlot([shoes, tee, belt, coat, jeans, cap]);
+    expect(groups.map((g) => g.slot)).toEqual(['hat', 'outer', 'base', 'belt', 'bottoms', 'shoes']);
+    expect(groups[2]?.items).toEqual([tee]);
   });
 });
 
