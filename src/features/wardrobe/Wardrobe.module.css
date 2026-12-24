@@ -518,15 +518,13 @@
 .eraseFrame {
   display: flex;
   justify-content: center;
-  max-width: 100%;
+  width: 100%;
 }
 
 .eraseCanvas {
   display: block;
-  width: auto;
   height: auto;
-  max-width: calc(100vw - 2 * var(--space-4));
-  max-height: 60svh;
+  max-width: 100%;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;

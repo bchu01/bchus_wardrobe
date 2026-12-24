@@ -164,6 +164,8 @@ export function EraseCanvas({ source, crop, outline, strokes, brush, canPaint, o
       className={styles.eraseCanvas}
       width={size.width}
       height={size.height}
+      // Fill the available width, capped so the whole photo fits in 60% of the viewport height (keeps aspect).
+      style={{ width: `min(100%, calc(60svh * ${size.width / size.height}))` }}
       role="img"
       aria-label={`Photo for erasing. ${count === 0 ? 'Nothing erased yet.' : `${count} ${count === 1 ? 'area' : 'areas'} erased.`}`}
       onPointerDown={start}

@@ -285,8 +285,10 @@
   gap: var(--space-2);
   justify-content: space-between;
   position: sticky;
-  bottom: 0;
-  padding: var(--space-3) 0;
+  /* Stick to the sheet's bottom edge, covering the body's bottom padding so content can't show beneath. */
+  bottom: calc(-1 * (var(--safe-bottom) + var(--space-6)));
+  margin-bottom: calc(-1 * (var(--safe-bottom) + var(--space-6)));
+  padding: var(--space-3) 0 calc(var(--space-3) + var(--safe-bottom) + var(--space-6));
   background: var(--color-bg);
 }
 
