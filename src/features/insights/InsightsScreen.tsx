@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
 import { Button } from '../../components/Button';
-import { swatchFor, type ClothingItem } from '../../core/models/clothing';
+import { CATEGORY_LABELS, swatchFor, type Category, type ClothingItem } from '../../core/models/clothing';
 import { pluralize } from '../../core/utils/format';
+import { findWardrobeGaps, type GapSuggestion, type WardrobeGaps } from '../../core/services/wardrobeGaps';
 import { computeInsights, MISSING_KEY, percentOf, type BreakdownRow, type ItemUsage } from '../../core/services/wardrobeInsights';
+import { DEFAULT_RULES } from '../../core/stylist/rules';
+import { DEFAULT_STAPLES } from '../../core/stylist/rules/staples';
 import { useOutfits } from '../outfits/hooks';
 import { ItemThumbnail } from '../wardrobe/ItemThumbnail';
 import { useWardrobeItems } from '../wardrobe/hooks';
@@ -11,6 +14,8 @@ import styles from './Insights.module.css';
 
 /** How many unused pieces to show before summarising the rest. */
 const UNUSED_PREVIEW = 8;
+/** How many "pieces to buy next" to show. */
+const GAP_SUGGESTIONS = 5;
 
 function isCssColor(value: string): boolean {
   return typeof CSS !== 'undefined' && CSS.supports('color', value);
@@ -23,6 +28,13 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
 
   const insights = useMemo(
     () => (items.status === 'ready' && outfits.status === 'ready' ? computeInsights(items.data, outfits.data) : null),
+    [items, outfits],
+  );
+  const gaps = useMemo(
+    () =>
+      items.status === 'ready' && outfits.status === 'ready' && items.data.length > 0
+        ? findWardrobeGaps(items.data, outfits.data, DEFAULT_RULES, DEFAULT_STAPLES, { limit: GAP_SUGGESTIONS })
+        : null,
     [items, outfits],
   );
   const failed = items.status === 'error' || outfits.status === 'error';
@@ -76,6 +88,7 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
           </dl>
 
           <Breakdown title="Categories" rows={insights.byCategory} />
+          {gaps && <PiecesToBuy gaps={gaps} />}
           <Breakdown
             title="Colors"
             note="Pieces with several colors count once per color."
@@ -147,6 +160,74 @@ function Breakdown({ title, note, rows, swatches = false }: BreakdownProps) {
         })}
       </ul>
     </section>
+  );
+}
+
+function emptyCategoriesText(categories: readonly Category[]): string {
+  const names = categories.map((c) => CATEGORY_LABELS[c].toLowerCase());
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1] ?? ''}` : (names[0] ?? '');
+  const any = categories.length === 1 && categories[0] === 'shoes' ? 'any versatile pair' : 'versatile basics';
+  return `You have no ${list} yet — ${any} will add the most outfits.`;
+}
+
+/** Missing staples that would unlock the most new outfits. Informational only: no shopping links. */
+function PiecesToBuy({ gaps }: { gaps: WardrobeGaps }) {
+  if (gaps.suggestions.length === 0 && gaps.emptyCategories.length === 0) return null;
+  return (
+    <section className={styles.card} aria-labelledby="insights-pieces-to-buy">
+      <h2 id="insights-pieces-to-buy" className={styles.cardTitle}>
+        Pieces to buy next
+      </h2>
+      <p className={styles.note}>Based on your wardrobe and the built-in style rules. Nothing is sent anywhere.</p>
+      {gaps.emptyCategories.length > 0 && <p className={styles.gapAlert}>{emptyCategoriesText(gaps.emptyCategories)}</p>}
+      {gaps.suggestions.length === 0 ? (
+        <p className={styles.note}>Your wardrobe already covers the staples we know about.</p>
+      ) : (
+        <ul className={styles.gaps}>
+          {gaps.suggestions.map((suggestion) => (
+            <GapRow key={suggestion.staple.id} suggestion={suggestion} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function GapRow({ suggestion }: { suggestion: GapSuggestion }) {
+  const { staple, newOutfits, pairsWith, reason } = suggestion;
+  return (
+    <li className={styles.gap}>
+      <div className={styles.gapHeader}>
+        <span className={styles.gapLabel}>
+          <span className={styles.gapSwatches} aria-hidden="true">
+            {staple.colors.slice(0, 3).map((color) => {
+              const swatch = swatchFor(color, isCssColor);
+              return (
+                <span
+                  key={color}
+                  className={styles.swatch}
+                  style={swatch ? { background: swatch } : undefined}
+                  data-unknown={swatch ? undefined : 'true'}
+                />
+              );
+            })}
+          </span>
+          {staple.label}
+        </span>
+        <span className={styles.gapBadge}>+{pluralize(newOutfits, 'outfit')}</span>
+      </div>
+      <p className={styles.gapReason}>{reason}.</p>
+      <p className={styles.gapWhy}>{staple.why}</p>
+      {pairsWith.length > 0 && (
+        <ul className={styles.gapPairs} aria-label={`Pairs well with ${pairsWith.map((i) => i.name || 'Untitled').join(', ')}`}>
+          {pairsWith.map((item) => (
+            <li key={item.id} className={styles.gapThumb}>
+              <ItemThumbnail imageId={item.imageId} alt={item.name || 'Clothing'} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

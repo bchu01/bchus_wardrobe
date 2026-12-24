@@ -89,3 +89,36 @@ not absolutes.
 
 - **v2 (2026-12-24):** hiking/trail/running/athletic gear is now avoided for dinner, dates, work, interviews, worship, cocktail, weddings, funerals and brunch (hiking boots were being picked for dinner); those words also infer formality 0.
 - **v1 (2026-12-24):** first research-based rule set.
+
+## Staples / pieces to buy next
+
+The Insights tab's **Pieces to buy next** card suggests missing staples that would unlock the most
+new outfits with what you already own. The list of staples lives in
+`src/core/stylist/rules/staples.json` and is validated by `parseStaples`
+(`src/core/stylist/rules/staples.ts`); the counting engine is `src/core/services/wardrobeGaps.ts`.
+
+To edit the staples:
+
+1. Add, remove or change entries in `staples.json`. Each staple has:
+   - `id` – unique, lowercase words joined by hyphens (`white-sneakers`).
+   - `label` – what the user sees (`White sneakers`).
+   - `category` – one of `hats`, `tops`, `belts`, `bottoms`, `outerwear`, `shoes`, `accessories`, `other`.
+   - `colors` – color names or aliases from `style-rules.json` (unknown colors are rejected). Any of
+     them counts when deciding whether you already own the staple; the **first** is used when
+     counting outfits.
+   - `formality` – 0 relaxed, 1 casual, 2 smart casual, 3 formal.
+   - `styles`, `seasons` (empty = all seasons).
+   - `keywords` – lowercase words that mean an owned item already *is* this kind of piece (matched
+     against the item's name, tags and notes, plural-insensitive). Avoid words that are part of
+     other garment names (e.g. "shirt" also matches "t-shirt").
+   - `why` – one short sentence in your own words.
+2. `addOnWeight` (0–1) scales the ranking of outerwear, belts, hats, accessories and other pieces,
+   which are counted against outfits you can already make rather than unlocking new ones.
+3. Bump `version`, set `updated` to today's date, and run `npm test` (`tests/wardrobeGaps.test.ts`
+   checks the bundled file loads).
+
+How it decides: a staple is skipped when you own an item in its category that names it (a keyword)
+in one of its colors, or a generic item (naming no staple of that category) in one of its colors
+with formality within ±1. Outfits are top + bottoms (+ shoes), valid when colors don't clash under
+the harmony rules, formality differs by at most 1 and the pieces share a season. Core categories
+are sampled to 40 pieces (18 for add-ons) on very large wardrobes, with counts scaled up.

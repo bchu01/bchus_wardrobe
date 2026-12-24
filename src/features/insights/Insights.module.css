@@ -194,6 +194,112 @@
   color: var(--color-text-muted);
 }
 
+/* ---------- Pieces to buy next ---------- */
+.gapAlert {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-size: 14px;
+}
+
+.gaps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.gap {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.gap:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.gap:last-child {
+  padding-bottom: 0;
+}
+
+.gapHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.gapLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gapSwatches {
+  display: inline-flex;
+  flex: none;
+}
+
+.gapSwatches .swatch + .swatch {
+  margin-left: -5px;
+}
+
+.gapBadge {
+  flex: none;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gapReason,
+.gapWhy {
+  margin: 0;
+  font-size: 14px;
+}
+
+.gapWhy {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.gapPairs {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.gapThumb {
+  width: 48px;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-muted);
+}
+
+.gapThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gapThumb img[data-cutout='true'] {
+  object-fit: contain;
+  padding: 6%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fill {
     transition: none;
