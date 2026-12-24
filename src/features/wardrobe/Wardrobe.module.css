@@ -514,6 +514,53 @@
   stroke-width: 2px;
 }
 
+/* ---------- Eraser ---------- */
+.eraseFrame {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.eraseCanvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 2 * var(--space-4));
+  max-height: 60svh;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+  /* Checkerboard shows through erased (transparent) areas. */
+  background-color: #fff;
+  background-image: conic-gradient(#d9d9d9 25%, #fff 0 50%, #d9d9d9 0 75%, #fff 0);
+  background-size: 16px 16px;
+}
+
+.brushChip {
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.brushChip[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.brushChip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 /* ---------- Detected colors ---------- */
 .detectedColors {
   margin: 0;

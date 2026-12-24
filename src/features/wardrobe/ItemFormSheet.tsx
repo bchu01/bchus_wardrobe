@@ -20,6 +20,7 @@ import {
   type Category,
   type ClothingItem,
   type CropRect,
+  type EraseStroke,
   type ImageId,
   type Layer,
   type OutlinePoint,
@@ -104,6 +105,12 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
       : photo.status === 'existing'
         ? (existingData?.outline ?? null)
         : null;
+  const currentErase: EraseStroke[] | null =
+    photo.status === 'ready'
+      ? (photo.image.erase ?? null)
+      : photo.status === 'existing'
+        ? (existingData?.erase ?? null)
+        : null;
   const [values, setValues] = useState<FormValues>(item ? valuesFromItem(item) : EMPTY_VALUES);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -169,7 +176,12 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     setPhoto({ status: 'processing' });
     setCutoutNote(null);
     try {
-      const result = await processImportedImage(source, { removeBackground, crop: edit.crop, outline: edit.outline });
+      const result = await processImportedImage(source, {
+        removeBackground,
+        crop: edit.crop,
+        outline: edit.outline,
+        erase: edit.erase,
+      });
       setPhoto({ status: 'ready', image: result.image });
       setCutoutNote(result.cutoutNote);
       applyDetectedColors(result.detectedColors);
@@ -185,14 +197,14 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     const file = event.target.files?.[0];
     event.target.value = ''; // allow picking the same file again
     if (!file) return; // user cancelled the picker
-    void process(file, removeBg, { crop: null, outline: null }); // a new photo starts uncropped
+    void process(file, removeBg, { crop: null, outline: null, erase: null }); // a new photo starts uncropped
   };
 
   const toggleRemoveBackground = (enabled: boolean) => {
     setRemoveBgChoice(enabled);
     writeRemoveBackgroundPreference(enabled);
     // Re-run on the untouched original so turning it off restores the full photo.
-    if (originalSource) void process(originalSource, enabled, { crop: currentCrop, outline: currentOutline });
+    if (originalSource) void process(originalSource, enabled, { crop: currentCrop, outline: currentOutline, erase: currentErase });
   };
 
   const applyCrop = (edit: PhotoEdit) => {
@@ -200,15 +212,16 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     if (originalSource) void process(originalSource, removeBg, edit);
   };
 
-  // Something was done to the photo (crop, trace or background removal) that can be undone.
+  // Something was done to the photo (crop, trace, erasing or background removal) that can be undone.
   const hasCutout = photo.status === 'ready' ? photo.image.cutout !== null : photo.status === 'existing' && Boolean(existingData?.cutout);
-  const isEdited = currentCrop !== null || currentOutline !== null || hasCutout;
+  const eraseCount = currentErase?.length ?? 0;
+  const isEdited = currentCrop !== null || currentOutline !== null || eraseCount > 0 || hasCutout;
 
-  /** Back to the untouched photo: no crop, no trace, no background removal (the saved preference is left alone). */
+  /** Back to the untouched photo: no crop, trace, erasing or background removal (the saved preference is left alone). */
   const revertToOriginal = () => {
     if (!originalSource) return;
     setRemoveBgChoice(false);
-    void process(originalSource, false, { crop: null, outline: null });
+    void process(originalSource, false, { crop: null, outline: null, erase: null });
   };
 
   const requestClose = () => {
@@ -253,7 +266,7 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
         {hasPhoto && (
           <div className={isEdited ? styles.photoActions : undefined}>
             <Button variant="secondary" block onClick={() => setCropping(true)} disabled={!originalSource}>
-              {currentCrop || currentOutline ? 'Adjust crop' : 'Crop photo'}
+              {currentCrop || currentOutline || eraseCount > 0 ? 'Adjust crop or erase' : 'Crop or erase'}
             </Button>
             {isEdited && (
               <Button variant="secondary" block onClick={revertToOriginal} disabled={!originalSource}>
@@ -278,10 +291,15 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
             <span className={styles.switchHint}>
               {currentOutline
                 ? 'Traced outline already removes the background.'
-                : 'Crops to the clothing and saves a transparent PNG. Works best on a plain surface. Use Crop photo first to cut out a busy background.'}
+                : 'Crops to the clothing and saves a transparent PNG. Works best on a plain surface. Use Crop or erase first to cut out a busy background.'}
             </span>
           </span>
         </label>
+        {hasPhoto && eraseCount > 0 && (
+          <p className={styles.hint} role="status">
+            Erased {eraseCount} {eraseCount === 1 ? 'area' : 'areas'}.
+          </p>
+        )}
         {cutoutNote && <p className={styles.hint}>{cutoutNote}</p>}
 
         <SingleChoiceChips
@@ -405,6 +423,8 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
           source={originalSource}
           initialCrop={currentCrop}
           initialOutline={currentOutline}
+          initialErase={currentErase}
+          removeBackground={removeBg && !currentOutline}
           onApply={applyCrop}
           onClose={() => setCropping(false)}
         />
