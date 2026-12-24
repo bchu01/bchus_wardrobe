@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-24
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 complete — the user reported finishing the iPhone device test (2026-12-24). Phase 2: outfit generator and wardrobe insights done; packing lists not started. Phase 3 step 1 done: offline rules-based smart stylist ("Style me" in Outfits) with an updatable research-based rules file; optional AI providers not started (see `docs/ai-styling-research.md`). Work proceeds in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 complete (user did the iPhone test). Phase 2 done: generator, insights, pieces to buy next, week planner (packing lists dropped by the user). Phase 3 step 1 done: offline rules-based smart stylist with research-based updatable rules, photo color detection, and learning from 👍/👎 on suggestions and tried outfits. Optional AI providers not started (`docs/ai-styling-research.md`). Tabs: Wardrobe, Outfits, Plan, Insights.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -28,6 +28,10 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - Stylist feedback: Dexie **v3** `stylistFeedback` table (`id, createdAt, *itemIds`), `src/core/storage/stylistFeedbackRepository.ts` (cap 500, rejects unknown items), cleaned up on item delete, optional `stylistFeedback` in backups (format version still 1). `useStylistFeedbackRepository()` in RepositoryContext.
   - `src/features/outfits/StyleMeSheet.tsx`: prompt + example chips, "Build around…" anchor picker, 3 suggestion cards (collage, reasons, per-piece Replace, 👍/👎 saved as feedback, Save → outfit tagged `styled` + occasion), Regenerate. Entry: "Style me" in the Outfits header (actions wrap under the title at 375px) and empty state.
   - Item form: "Revert to original" undoes crop/trace/background removal.
+  - Color detection: `src/core/services/colorDetection.ts` (pure CIELAB classification to the 18 swatch names; ignores transparent pixels / border background; ≥12% share, max 3). `processImportedImage` returns `detectedColors` (not stored); `detectColorsFromBlob` for saved items. Item form auto-fills colors when untouched, otherwise offers "Use these"; "Detect from photo" when editing.
+  - Pieces to buy next: `src/core/stylist/rules/staples.json` (34 staples, versioned, validated by `staples.ts`) + `src/core/services/wardrobeGaps.ts` (`findWardrobeGaps`: skips owned staples, counts new valid core outfits (top+bottoms(+shoes)) per staple, add-ons weighted 0.3; samples ≤40 per category on big wardrobes). Card in Insights after Categories.
+  - Week planner: `src/core/models/plan.ts` (local date keys, week helpers), Dexie **v4** `plans: 'date, outfitId, updatedAt'`, `src/core/storage/planRepository.ts` (`setPlan` returns null when the plan is emptied; unknown outfits rejected; deleted outfits shown as "Outfit was deleted"), optional `plans` in backups (export nulls plans pointing at deleted outfits). `src/features/plan/` Plan tab (week nav, 7 day cards, picker sheet with note).
+  - Tried-outfit ratings: stored in `stylistFeedback` with prompt `outfit:<id>` (`src/core/stylist/feedbackSignals.ts`); `rateOutfit` / `listOutfitRatings` on the feedback repository. Scoring learns items, pairs, colors, styles and formality from ratings; tried ratings ×2; 90-day half-life; looks ≥75% like a 👎 look are penalised. UI: "Tried it?" 👍/👎 in outfit detail, badges on cards, "Using your N outfit ratings" in Style me.
   - `src/core/services/shareFiles.ts` — `deliverFiles` (share sheet → Photos/Files, else single-file download), `photoFileName`.
   - `src/core/services/persistentStorage.ts` — best-effort `navigator.storage.persist()` after first save.
   - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe`, `outfits` repositories and `backup` service), `UpdatePrompt` (asks before activating new SW).
@@ -64,12 +68,13 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Insights tab at 375px with 8 synthetic items / 2 outfits: tiles, category/color/season/style bars with percents and swatches, most-used and unused strips render correctly.
 - 2026-12-24: "Revert to original" (shown in the item form when a crop, trace or background removal is applied) reprocessed the traced item back to the untouched photo with background removal off.
 - 2026-12-24: Style me (synthetic test wardrobe, 375px): "Dinner" → 3 looks with reasons and notes; "office look no red" excluded the red top; 👍 stored in `stylistFeedback`; Replace on the only coat reported nothing else fits; Build around a top → every look included it; Save opened the new outfit (tag `styled`, note with the prompt).
+- 2026-12-24 (fresh browser profile, synthetic items, 375px): color detection filled "Navy" for a navy shirt on beige (background ignored); Insights "Pieces to buy next" with 6 items and no shoes → white sneakers / brown leather shoes (+6 outfits) first, with pairing thumbnails; Plan tab → planned today with a note, Change/Clear shown; 👍 on an outfit → badge on card and "Using your 1 outfit rating." in Style me.
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 19 files, 205 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
+- `npm test` → 25 files, 266 tests passed (incl. migration, backup with cutouts/layouts/crops, auto-crop, crop geometry, generator, layout).
 - `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
@@ -89,11 +94,12 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 
 - Trace and crop handles not tested with a real finger on iPhone (trace tested with synthetic pointer events only); crop is free-form (no aspect presets or rotation).
 - Collage dragging not tested with real touch on iPhone; pieces without cutouts render as rectangles that overlap.
+- Color detection, gaps counting and rating weights are tuned only on synthetic data; real-photo accuracy (warm whites vs cream, dark navy vs black) unverified. Plans referencing a deleted outfit stay until cleared. Colors like denim/camel/charcoal show the neutral "unknown" swatch dot.
 - Stylist quality depends on item metadata (colors/styles/names); items without colors are ignored for harmony. Not tested on iPhone or with real photos/wardrobes. Rules are not yet user-importable in-app (edit the JSON + rebuild).
 - Generator is random rules only (no learning from feedback); color scoring is a simple neutral/non-neutral heuristic.
 
 ## Single best next task
-**Packing lists** (last Phase 2 feature): trips built from items and saved outfits, per-day/category grouping, checklist with progress, duplicate/reuse. Needs Dexie schema v4 (`packingLists`), optional backup field, and a Packing tab (4th destination). Alternatives: let users try the stylist on their real wardrobe and tune `style-rules.json` from feedback; or Phase 3 step 2 (optional local-model provider) per `docs/ai-styling-research.md`.
+User to try the four new features on the iPhone with real clothes. Then candidates from the idea list: wear tracking ("Wore it today", last worn, cost per wear), laundry mode (exclude items from stylist/generator), "Style this piece" shortcut from item detail, personal style preferences (favourite / never colours and items) feeding the stylist, backup reminders. Phase 3 step 2 (optional local-model provider) per `docs/ai-styling-research.md`.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).
