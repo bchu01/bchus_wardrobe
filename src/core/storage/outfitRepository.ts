@@ -1,5 +1,5 @@
 import { liveQuery, type Subscription } from 'dexie';
-import { copyName, normalizeOutfitDraft, type Outfit, type OutfitDraft, type OutfitId } from '../models/outfit';
+import { copyName, normalizeLayout, normalizeOutfitDraft, type Outfit, type OutfitDraft, type OutfitId } from '../models/outfit';
 import { createId } from '../utils/id';
 import type { WardrobeDatabase } from './database';
 
@@ -64,6 +64,8 @@ export class DexieOutfitRepository implements OutfitRepository {
       const normalized = normalizeOutfitDraft(draft);
       await this.assertItemsExist(normalized.itemIds);
       const updated: Outfit = { ...existing, ...normalized, updatedAt: this.now().toISOString() };
+      // A draft without a layout keeps the stored one, minus any pieces no longer in the outfit.
+      if (draft.layout === undefined && existing.layout) updated.layout = normalizeLayout(existing.layout, normalized.itemIds);
       await this.db.outfits.put(updated);
       return updated;
     });
@@ -81,6 +83,7 @@ export class DexieOutfitRepository implements OutfitRepository {
         name: copyName(source.name, names),
         itemIds: [...source.itemIds],
         tags: [...source.tags],
+        ...(source.layout ? { layout: { pieces: source.layout.pieces.map((p) => ({ ...p })) } } : {}),
         createdAt: timestamp,
         updatedAt: timestamp,
       };

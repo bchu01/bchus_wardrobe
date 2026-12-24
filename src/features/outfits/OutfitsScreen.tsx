@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/Button';
 import type { ClothingItem, ItemId } from '../../core/models/clothing';
-import { groupBySlot, type Outfit, type OutfitId } from '../../core/models/outfit';
-import { ItemThumbnail } from '../wardrobe/ItemThumbnail';
+import type { Outfit, OutfitId } from '../../core/models/outfit';
 import { useWardrobeItems } from '../wardrobe/hooks';
+import { OutfitCollage } from './OutfitCollage';
 import { OutfitDetailSheet } from './OutfitDetailSheet';
 import { OutfitEditorSheet } from './OutfitEditorSheet';
 import { resolvePieces, useOutfits } from './hooks';
@@ -109,27 +109,11 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
 function OutfitCard({ outfit, pieces, onOpen }: { outfit: Outfit; pieces: ClothingItem[]; onOpen: () => void }) {
   return (
     <button type="button" className={styles.card} onClick={onOpen}>
-      <OutfitCollage pieces={pieces} />
+      <OutfitCollage pieces={pieces} layout={outfit.layout} />
       <span className={styles.cardName}>{outfit.name}</span>
       <span className={styles.cardMeta}>
         {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'}
       </span>
     </button>
-  );
-}
-
-/** Up to four thumbnails in a 2×2 grid; an honest empty tile when an outfit has no pieces left. */
-export function OutfitCollage({ pieces }: { pieces: ClothingItem[] }) {
-  if (pieces.length === 0) return <div className={styles.collageEmpty}>No pieces</div>;
-  // Top-to-bottom order (outer layer first, shoes last) reads like a person wearing it.
-  const shown = groupBySlot(pieces).flatMap((g) => g.items).slice(0, 4);
-  return (
-    <div className={styles.collage} data-count={shown.length}>
-      {shown.map((item) => (
-        <div key={item.id} className={styles.collageCell}>
-          <ItemThumbnail imageId={item.imageId} alt={item.name} />
-        </div>
-      ))}
-    </div>
   );
 }

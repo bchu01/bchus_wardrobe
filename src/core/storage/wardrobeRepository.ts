@@ -125,6 +125,10 @@ export class DexieWardrobeRepository implements WardrobeRepository {
         .equals(id)
         .modify((outfit) => {
           outfit.itemIds = outfit.itemIds.filter((itemId) => itemId !== id);
+          if (outfit.layout) {
+            const pieces = outfit.layout.pieces.filter((piece) => piece.itemId !== id);
+            outfit.layout = pieces.length > 0 ? { pieces } : null;
+          }
           outfit.updatedAt = timestamp;
         });
     });

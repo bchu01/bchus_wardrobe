@@ -39,38 +39,42 @@
   color: var(--color-text-muted);
 }
 
-/* ---------- Collage ---------- */
-.collage {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
+/* ---------- Collage board (flat-lay thumbnail) ---------- */
+.board {
+  position: relative;
   aspect-ratio: 3 / 4;
   border-radius: var(--radius-sm);
   overflow: hidden;
-  background: var(--color-surface-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
 }
 
-.collage[data-count='1'] {
-  grid-template-columns: 1fr;
+.board[data-size='large'] {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  border-radius: var(--radius-md);
 }
 
-.collage[data-count='2'] {
-  grid-template-rows: 1fr;
+.boardPiece {
+  position: absolute;
+  display: grid;
+  place-items: center;
 }
 
-.collage[data-count='3'] .collageCell:first-child {
-  grid-row: span 2;
-}
-
-.collageCell {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.collageCell img {
+/* Pieces are contain-fitted so a cutout's transparent edges overlap its neighbours naturally. */
+.boardPiece img,
+.boardPiece img[data-cutout='true'] {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 0;
+  object-fit: contain;
+}
+
+.boardPiece > div {
+  min-height: 0;
+  font-size: 10px;
+  text-align: center;
 }
 
 .collageEmpty {
@@ -253,6 +257,11 @@
 }
 
 /* ---------- Detail ---------- */
+.detailCollage {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .detail {
   display: grid;
   gap: var(--space-5);
@@ -292,9 +301,74 @@
 }
 
 /* Background-removed cutouts float on a neutral tile instead of being cropped. */
-.collageCell img[data-cutout='true'],
 .pieceMedia img[data-cutout='true'],
 .pickerMedia img[data-cutout='true'] {
   object-fit: contain;
   padding: 8%;
+}
+
+/* ---------- Arrange collage ---------- */
+.arrange {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.arrangeBoard {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.arrangePiece {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  border-radius: var(--radius-sm);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.arrangePiece:active {
+  cursor: grabbing;
+}
+
+.arrangePiece img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.arrangePiece[aria-pressed='true'] {
+  outline: 2px dashed var(--color-focus);
+  outline-offset: 2px;
+}
+
+.arrangeHint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.arrangeControls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.arrangeSelected {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arrangeControls > button {
+  padding: 0 var(--space-2);
+  font-size: 14px;
 }

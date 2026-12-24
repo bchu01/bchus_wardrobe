@@ -1,5 +1,5 @@
 import { CATEGORIES, LAYERS, SEASONS, type ClothingItem, type StoredImage } from '../models/clothing';
-import type { Outfit } from '../models/outfit';
+import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
 import type { WardrobeDatabase } from './database';
 
 /**
@@ -213,7 +213,7 @@ function checkImage(value: unknown, index: number): BackupImage {
 function checkOutfit(value: unknown, index: number): Outfit {
   const where = `outfit ${index + 1}`;
   if (!isRecord(value)) throw invalid(where);
-  const { id, name, itemIds, tags, notes, createdAt, updatedAt } = value;
+  const { id, name, itemIds, tags, notes, layout, createdAt, updatedAt } = value;
   if (
     !isString(id) ||
     !isString(name) ||
@@ -225,7 +225,33 @@ function checkOutfit(value: unknown, index: number): Outfit {
   ) {
     throw invalid(where);
   }
-  return { id, name, itemIds, tags, notes, createdAt, updatedAt };
+  const outfit: Outfit = { id, name, itemIds, tags, notes, createdAt, updatedAt };
+  // Backups made before collages could be arranged have no layout field.
+  if (layout !== undefined) outfit.layout = checkLayout(layout, itemIds, where);
+  return outfit;
+}
+
+function checkLayout(value: unknown, itemIds: readonly string[], where: string): OutfitLayout | null {
+  if (value === null) return null;
+  if (!isRecord(value) || !Array.isArray(value.pieces)) throw invalid(where);
+  const inOutfit = new Set(itemIds);
+  const pieces = value.pieces.map((piece: unknown): LayoutPiece => {
+    if (!isRecord(piece)) throw invalid(where);
+    const { itemId, x, y, w, z } = piece;
+    if (
+      !isString(itemId) ||
+      !inOutfit.has(itemId) ||
+      !isFraction(x) ||
+      !isFraction(y) ||
+      !isFraction(w) ||
+      !(typeof z === 'number' && Number.isInteger(z))
+    ) {
+      throw invalid(where);
+    }
+    return { itemId, x, y, w, z };
+  });
+  assertUnique(pieces.map((p) => p.itemId), 'collage piece');
+  return { pieces };
 }
 
 const invalid = (where: string) => new BackupValidationError(`This backup is damaged (${where} is not valid).`);
@@ -236,6 +262,9 @@ function assertUnique(ids: string[], label: string) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function isFraction(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 function isString(value: unknown): value is string {
   return typeof value === 'string';
