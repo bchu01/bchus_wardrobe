@@ -10,6 +10,7 @@ import {
   type StoredImage,
 } from '../models/clothing';
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
+import { isDateKey, MAX_PLAN_NOTE_LENGTH, type DayPlan } from '../models/plan';
 import type { StylistFeedback } from '../stylist/types';
 import type { WardrobeDatabase } from './database';
 
@@ -17,7 +18,7 @@ import type { WardrobeDatabase } from './database';
  * Backup file format (JSON). Self-contained: photos are embedded as base64 so a single file
  * restores everything, including relationships between items, images and outfits.
  * Bump BACKUP_VERSION on any incompatible change and keep reading older versions.
- * Additive optional fields (e.g. `stylistFeedback`) do not bump the version: older backups
+ * Additive optional fields (e.g. `stylistFeedback`, `plans`) do not bump the version: older backups
  * without them stay valid and newer readers treat a missing field as empty.
  */
 export const BACKUP_FORMAT = 'wardrobe-backup';
@@ -53,6 +54,8 @@ export interface BackupFile {
   outfits: Outfit[];
   /** Optional: absent in backups made before the smart stylist stored feedback. */
   stylistFeedback?: StylistFeedback[];
+  /** Optional: absent in backups made before the week planner existed. */
+  plans?: DayPlan[];
 }
 
 export interface BackupSummary {
@@ -72,14 +75,15 @@ export class BackupValidationError extends Error {
 
 export async function createBackup(db: WardrobeDatabase, now: () => Date = () => new Date()): Promise<BackupFile> {
   // Read everything in one transaction so the snapshot is consistent.
-  const { items, images, outfits, stylistFeedback } = await db.transaction(
+  const { items, images, outfits, stylistFeedback, plans } = await db.transaction(
     'r',
-    [db.items, db.images, db.outfits, db.stylistFeedback],
+    [db.items, db.images, db.outfits, db.stylistFeedback, db.plans],
     async () => ({
       items: await db.items.toArray(),
       images: await db.images.toArray(),
       outfits: await db.outfits.toArray(),
       stylistFeedback: await db.stylistFeedback.toArray(),
+      plans: await db.plans.toArray(),
     }),
   );
 
@@ -91,7 +95,20 @@ export async function createBackup(db: WardrobeDatabase, now: () => Date = () =>
     images: await Promise.all(images.map(encodeImage)),
     outfits,
     stylistFeedback,
+    plans: exportablePlans(plans, outfits),
   };
+}
+
+/**
+ * Plans may point at outfits deleted since they were made. A backup only holds valid references, so those plans
+ * lose their outfit (keeping any note) or are dropped when nothing else is left.
+ */
+function exportablePlans(plans: DayPlan[], outfits: Outfit[]): DayPlan[] {
+  const outfitIds = new Set(outfits.map((o) => o.id));
+  return plans.flatMap((plan) => {
+    if (plan.outfitId === null || outfitIds.has(plan.outfitId)) return [plan];
+    return plan.note ? [{ ...plan, outfitId: null }] : [];
+  });
 }
 
 export function backupFileName(date: Date): string {
@@ -162,6 +179,9 @@ export function parseBackup(text: string): BackupFile {
   if (data.stylistFeedback !== undefined && !Array.isArray(data.stylistFeedback)) {
     throw new BackupValidationError('This backup is incomplete.');
   }
+  if (data.plans !== undefined && !Array.isArray(data.plans)) {
+    throw new BackupValidationError('This backup is incomplete.');
+  }
 
   const images = data.images.map((v, i) => checkImage(v, i));
   const imageIds = new Set(images.map((i) => i.id));
@@ -169,11 +189,13 @@ export function parseBackup(text: string): BackupFile {
   const itemIds = new Set(items.map((i) => i.id));
   const outfits = data.outfits.map((v, i) => checkOutfit(v, i));
   const stylistFeedback = (data.stylistFeedback ?? []).map((v: unknown, i: number) => checkFeedback(v, i));
+  const plans = (data.plans ?? []).map((v: unknown, i: number) => checkPlan(v, i));
 
   assertUnique(items.map((i) => i.id), 'item');
   assertUnique(images.map((i) => i.id), 'photo');
   assertUnique(outfits.map((o) => o.id), 'outfit');
   assertUnique(stylistFeedback.map((f) => f.id), 'stylist feedback');
+  assertUnique(plans.map((p) => p.date), 'planned day');
   for (const item of items) {
     if (!imageIds.has(item.imageId)) throw new BackupValidationError(`The photo for “${item.name}” is missing from this backup.`);
   }
@@ -186,6 +208,10 @@ export function parseBackup(text: string): BackupFile {
   stylistFeedback.forEach((entry, i) => {
     if (entry.itemIds.some((id) => !itemIds.has(id))) throw invalid(`stylist feedback ${i + 1}`);
   });
+  const outfitIds = new Set(outfits.map((o) => o.id));
+  plans.forEach((plan, i) => {
+    if (plan.outfitId !== null && !outfitIds.has(plan.outfitId)) throw invalid(`planned day ${i + 1}`);
+  });
 
   return {
     format: BACKUP_FORMAT,
@@ -195,6 +221,7 @@ export function parseBackup(text: string): BackupFile {
     images,
     outfits,
     stylistFeedback,
+    plans,
   };
 }
 
@@ -348,6 +375,23 @@ function checkFeedback(value: unknown, index: number): StylistFeedback {
   return { id, itemIds, rating, prompt, createdAt };
 }
 
+function checkPlan(value: unknown, index: number): DayPlan {
+  const where = `planned day ${index + 1}`;
+  if (!isRecord(value)) throw invalid(where);
+  const { date, outfitId, note, updatedAt } = value;
+  if (
+    !isDateKey(date) ||
+    !(outfitId === null || isString(outfitId)) ||
+    !isString(note) ||
+    note.length > MAX_PLAN_NOTE_LENGTH ||
+    (outfitId === null && note.trim() === '') ||
+    !isString(updatedAt)
+  ) {
+    throw invalid(where);
+  }
+  return { date, outfitId, note, updatedAt };
+}
+
 const invalid = (where: string) => new BackupValidationError(`This backup is damaged (${where} is not valid).`);
 
 function assertUnique(ids: string[], label: string) {
@@ -394,13 +438,21 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));
 
-  await db.transaction('rw', [db.items, db.images, db.outfits, db.stylistFeedback], async () => {
-    await Promise.all([db.items.clear(), db.images.clear(), db.outfits.clear(), db.stylistFeedback.clear()]);
+  await db.transaction('rw', [db.items, db.images, db.outfits, db.stylistFeedback, db.plans], async () => {
+    await Promise.all([
+      db.items.clear(),
+      db.images.clear(),
+      db.outfits.clear(),
+      db.stylistFeedback.clear(),
+      db.plans.clear(),
+    ]);
     await db.images.bulkAdd(images);
     await db.items.bulkAdd(backup.items);
     await db.outfits.bulkAdd(backup.outfits);
     // Older backups have no feedback: restore as empty.
     await db.stylistFeedback.bulkAdd(backup.stylistFeedback ?? []);
+    // Older backups have no plans: restore as empty.
+    await db.plans.bulkAdd(backup.plans ?? []);
   });
   return summarizeBackup(backup);
 }

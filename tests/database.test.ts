@@ -27,6 +27,32 @@ describe('schema migration v2 → v3', () => {
     expect(await db.images.get('img')).toMatchObject({ width: 1 });
     expect(await db.outfits.get('look')).toMatchObject({ name: 'Legacy look', itemIds: ['tee'] });
     expect(await db.stylistFeedback.count()).toBe(0);
-    expect(db.verno).toBe(3);
+    expect(await db.plans.count()).toBe(0);
+    expect(db.verno).toBe(4);
+  });
+});
+
+describe('schema migration v3 → v4', () => {
+  it('keeps existing data including stylist feedback and adds an empty plans table', async () => {
+    const name = freshName();
+    const v3 = new Dexie(name);
+    v3.version(1).stores({ items: 'id, category, createdAt, updatedAt, *tags', images: 'id' });
+    v3.version(2).stores({ outfits: 'id, createdAt, updatedAt, *itemIds' });
+    v3.version(3).stores({ stylistFeedback: 'id, createdAt, *itemIds' });
+    await v3.table('items').add({ id: 'tee', name: 'Legacy tee', category: 'tops', tags: [], createdAt: 'x', updatedAt: 'x' });
+    await v3.table('outfits').add({ id: 'look', name: 'Legacy look', itemIds: ['tee'], createdAt: 'x', updatedAt: 'x' });
+    await v3.table('stylistFeedback').add({ id: 'fb', itemIds: ['tee'], rating: 'up', prompt: '', createdAt: 'x' });
+    v3.close();
+
+    const db = new WardrobeDatabase(name);
+    openDatabases.push(db);
+    expect(await db.items.get('tee')).toMatchObject({ name: 'Legacy tee' });
+    expect(await db.outfits.get('look')).toMatchObject({ name: 'Legacy look' });
+    expect(await db.stylistFeedback.get('fb')).toMatchObject({ rating: 'up' });
+    expect(await db.plans.count()).toBe(0);
+    expect(db.verno).toBe(4);
+
+    await db.plans.put({ date: '2026-12-24', outfitId: 'look', note: '', updatedAt: 'x' });
+    expect(await db.plans.where('outfitId').equals('look').count()).toBe(1);
   });
 });

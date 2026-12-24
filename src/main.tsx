@@ -5,6 +5,7 @@ import { RepositoryProvider, type Repositories } from './app/RepositoryContext';
 import { createBackup, restoreBackup } from './core/storage/backup';
 import { WardrobeDatabase } from './core/storage/database';
 import { DexieOutfitRepository } from './core/storage/outfitRepository';
+import { DexiePlanRepository } from './core/storage/planRepository';
 import { DexieStylistFeedbackRepository } from './core/storage/stylistFeedbackRepository';
 import { DexieWardrobeRepository } from './core/storage/wardrobeRepository';
 import './core/design-system/global.css';
@@ -14,6 +15,7 @@ const repositories: Repositories = {
   wardrobe: new DexieWardrobeRepository(db),
   outfits: new DexieOutfitRepository(db),
   stylistFeedback: new DexieStylistFeedbackRepository(db),
+  plans: new DexiePlanRepository(db),
   backup: {
     exportBackup: () => createBackup(db),
     restoreBackup: (backup) => restoreBackup(db, backup),
