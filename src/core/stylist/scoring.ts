@@ -8,6 +8,7 @@
 import type { Category, ClothingItem, ItemId, Season } from '../models/clothing';
 import { slotForItem } from '../models/outfit';
 import { NEUTRAL_COLORS } from '../services/outfitGenerator';
+import { feedbackWeight, setOverlap } from './feedbackSignals';
 import type {
   ColorProfile,
   Formality,
@@ -359,19 +360,48 @@ export function setKey(ids: readonly ItemId[]): string {
   return [...new Set(ids)].sort().join('\u0000');
 }
 
-const pairKey = (a: ItemId, b: ItemId): string => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
+const pairKey = (a: string, b: string): string => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
 
+/**
+ * Learned signal for a pair of items. `up`/`down` are summed feedback weights (tried outfits
+ * ×2, decayed by age); `saved` counts saved outfits containing both.
+ */
 interface PairSignal {
   up: number;
   down: number;
   saved: number;
 }
 
+/** A look the user rated 👎 overall (net of all its ratings), for near-duplicate penalties. */
+interface DislikedSet {
+  ids: ReadonlySet<ItemId>;
+  /** Summed negative weight (positive number). */
+  strength: number;
+}
+
+/**
+ * What the stylist has learned from 👍/👎 beyond exact items. Each map holds a net signed
+ * weight (sum of feedbackWeight over rated looks with that feature): positive = liked.
+ */
+export interface LearnedTaste {
+  items: ReadonlyMap<ItemId, number>;
+  /** Canonical colors and canonical color pairs ("navy", "navy|white"). */
+  colors: ReadonlyMap<string, number>;
+  /** Lowercased item style values ("smart", "casual"). */
+  styles: ReadonlyMap<string, number>;
+  /** Overall formality level of rated looks. */
+  formality: ReadonlyMap<Formality, number>;
+}
+
 /** Precomputed context lookups, so scoring many candidates stays cheap. */
 export interface PreparedScoring {
   info(item: ClothingItem): ItemInfo;
   pairSignal(a: ItemId, b: ItemId): PairSignal | undefined;
+  /** Net rating of exactly this item set (by setKey), if it was rated. */
   exactFeedback(key: string): 'up' | 'down' | undefined;
+  /** Strongest 👎 look overlapping this set by ≥ NEAR_DISLIKE_OVERLAP (0 when none). */
+  dislikedOverlap(ids: readonly ItemId[]): number;
+  taste: LearnedTaste;
   /** Whether any feedback or saved outfits exist (the feedback component applies). */
   hasSignals: boolean;
   recentKeys: ReadonlySet<string>;
@@ -379,10 +409,54 @@ export interface PreparedScoring {
   ownedCategories: ReadonlySet<Category>;
 }
 
-export function prepareScoring(context: StylistContext, rules: StyleRules): PreparedScoring {
+export interface PrepareOptions {
+  /** Current time in ms (for feedback decay). Defaults to Date.now(). */
+  now?: number;
+}
+
+/** Item sets overlapping a 👎 look at least this much (Jaccard) count as "the same look". */
+export const NEAR_DISLIKE_OVERLAP = 0.75;
+
+/** Canonical color features of a look: each color and each color pair. */
+function colorFeatures(colors: readonly string[]): string[] {
+  const unique = [...new Set(colors)].sort();
+  const features = [...unique];
+  for (let i = 0; i < unique.length; i += 1) {
+    for (let j = i + 1; j < unique.length; j += 1) features.push(`${unique[i] ?? ''}|${unique[j] ?? ''}`);
+  }
+  return features;
+}
+
+function lookFormality(infos: readonly { formality: Formality; category: Category }[]): Formality | null {
+  const levels = infos.filter((i) => i.category !== 'accessories').map((i) => i.formality);
+  return levels.length === 0 ? null : toFormality(levels.reduce<number>((sum, l) => sum + l, 0) / levels.length);
+}
+
+function lookStyles(items: readonly ClothingItem[]): string[] {
+  return [...new Set(items.flatMap((i) => i.styles.map((s) => s.toLowerCase().trim()).filter((s) => s)))];
+}
+
+export function prepareScoring(context: StylistContext, rules: StyleRules, options: PrepareOptions = {}): PreparedScoring {
+  const now = options.now ?? Date.now();
   const infoCache = new Map<ClothingItem, ItemInfo>();
+  const info = (item: ClothingItem): ItemInfo => {
+    let cached = infoCache.get(item);
+    if (!cached) {
+      const colors = [...new Set(item.colors.map((c) => canonicalColor(rules, c)))];
+      cached = {
+        words: itemWords(item),
+        formality: itemFormality(item, rules),
+        colors,
+        neutral: colors.every((c) => isNeutralColor(rules, c)),
+      };
+      infoCache.set(item, cached);
+    }
+    return cached;
+  };
+  const byId = new Map(context.wardrobe.map((item) => [item.id, item]));
+
   const pairs = new Map<string, PairSignal>();
-  const bump = (ids: readonly ItemId[], field: keyof PairSignal) => {
+  const bump = (ids: readonly ItemId[], field: keyof PairSignal, amount: number) => {
     const unique = [...new Set(ids)];
     for (let i = 0; i < unique.length; i += 1) {
       for (let j = i + 1; j < unique.length; j += 1) {
@@ -391,35 +465,65 @@ export function prepareScoring(context: StylistContext, rules: StyleRules): Prep
         if (a === undefined || b === undefined) continue;
         const key = pairKey(a, b);
         const signal = pairs.get(key) ?? { up: 0, down: 0, saved: 0 };
-        signal[field] += 1;
+        signal[field] += amount;
         pairs.set(key, signal);
       }
     }
   };
-  const exact = new Map<string, 'up' | 'down'>();
+  const add = <K>(map: Map<K, number>, key: K, amount: number) => map.set(key, (map.get(key) ?? 0) + amount);
+
+  const exactNet = new Map<string, number>();
+  const exactIds = new Map<string, ItemId[]>();
+  const itemTaste = new Map<ItemId, number>();
+  const colorTaste = new Map<string, number>();
+  const styleTaste = new Map<string, number>();
+  const formalityTaste = new Map<Formality, number>();
   for (const fb of context.feedback) {
-    bump(fb.itemIds, fb.rating);
-    exact.set(setKey(fb.itemIds), fb.rating);
+    const weight = feedbackWeight(fb, now);
+    bump(fb.itemIds, weight > 0 ? 'up' : 'down', Math.abs(weight));
+    const key = setKey(fb.itemIds);
+    add(exactNet, key, weight);
+    exactIds.set(key, [...new Set(fb.itemIds)]);
+
+    // Generalise from the items still in the wardrobe.
+    const items = fb.itemIds.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [item] : [];
+    });
+    if (items.length === 0) continue;
+    for (const item of items) add(itemTaste, item.id, weight);
+    for (const feature of colorFeatures(items.flatMap((i) => info(i).colors))) add(colorTaste, feature, weight);
+    for (const style of lookStyles(items)) add(styleTaste, style, weight);
+    const level = lookFormality(items.map((i) => ({ formality: info(i).formality, category: i.category })));
+    if (level !== null) add(formalityTaste, level, weight);
   }
-  for (const outfit of context.savedOutfits) bump(outfit.itemIds, 'saved');
+  for (const outfit of context.savedOutfits) bump(outfit.itemIds, 'saved', 1);
+
+  const exact = new Map<string, 'up' | 'down'>();
+  const disliked: DislikedSet[] = [];
+  for (const [key, net] of exactNet) {
+    if (net > 0) exact.set(key, 'up');
+    if (net < 0) {
+      exact.set(key, 'down');
+      disliked.push({ ids: new Set(exactIds.get(key) ?? []), strength: -net });
+    }
+  }
 
   return {
-    info(item) {
-      let info = infoCache.get(item);
-      if (!info) {
-        const colors = [...new Set(item.colors.map((c) => canonicalColor(rules, c)))];
-        info = {
-          words: itemWords(item),
-          formality: itemFormality(item, rules),
-          colors,
-          neutral: colors.every((c) => isNeutralColor(rules, c)),
-        };
-        infoCache.set(item, info);
-      }
-      return info;
-    },
+    info,
     pairSignal: (a, b) => pairs.get(pairKey(a, b)),
     exactFeedback: (key) => exact.get(key),
+    dislikedOverlap(ids) {
+      if (disliked.length === 0) return 0;
+      const set = new Set(ids);
+      let best = 0;
+      for (const look of disliked) {
+        const overlap = setOverlap(set, look.ids);
+        if (overlap >= NEAR_DISLIKE_OVERLAP) best = Math.max(best, overlap);
+      }
+      return best;
+    },
+    taste: { items: itemTaste, colors: colorTaste, styles: styleTaste, formality: formalityTaste },
     hasSignals: context.feedback.length > 0 || context.savedOutfits.length > 0,
     recentKeys: new Set(context.recent.map(setKey)),
     recentSets: context.recent.map((ids) => new Set(ids)),
@@ -616,8 +720,20 @@ export function scoreOutfit(
     if (star && fit >= 0.7) reasons.push({ text: `Right for ${occasion.label.toLowerCase()}: ${star.name || 'this piece'}`, strength: 0.55 });
   }
 
-  // Feedback (👍/👎 on suggestions) and pairs that co-occur in saved outfits.
+  // Feedback: 👍/👎 on Style me suggestions and on tried outfits, plus pairs saved together.
+  //
+  // How feedback shapes suggestions (all weights precomputed in prepareScoring):
+  // - Every rating is weighted by feedbackWeight: tried outfits count ×2 (the user wore them),
+  //   and influence halves every ~90 days so tastes can change.
+  // - Exact item pairs: pairs from liked looks rise, pairs from disliked looks fall.
+  // - Learned taste generalises to looks never rated: items, colors / color pairs, style values
+  //   and overall formality from liked looks boost similar candidates; disliked ones penalise.
+  // - The exact rated set gets a bonus (👍) or a big penalty (👎); a candidate that is the same
+  //   as, or overlaps ≥ 75% with, a 👎 look is also scaled down overall (see dislikeFactor).
+  //   A 👍 look may come back, but novelty still discourages repeating it.
+  let dislikeFactor = 1;
   if (prepared.hasSignals) {
+    const ids = items.map((i) => i.id);
     let raw = 0;
     let pairCount = 0;
     let liked = 0;
@@ -630,18 +746,38 @@ export function scoreOutfit(
         pairCount += 1;
         const signal = prepared.pairSignal(a.id, b.id);
         if (!signal) continue;
-        raw += Math.sign(signal.up - signal.down) + (signal.saved > 0 ? 0.5 : 0);
-        if (signal.up > signal.down) liked += 1;
+        const net = signal.up - signal.down;
+        raw += Math.max(-1, Math.min(1, net)) + (signal.saved > 0 ? 0.5 : 0);
+        if (net > 0) liked += 1;
         if (signal.saved > 0) saved += 1;
       }
     }
     raw /= Math.max(1, pairCount);
-    const exact = prepared.exactFeedback(setKey(items.map((i) => i.id)));
+
+    const taste = prepared.taste;
+    const tasteOf = <K>(map: ReadonlyMap<K, number>, keys: readonly K[]) =>
+      keys.length === 0 ? 0 : mean(keys.map((k) => squashTaste(map.get(k) ?? 0)));
+    const itemTaste = tasteOf(taste.items, ids);
+    const colorTaste = tasteOf(taste.colors, colorFeatures(infos.flatMap((info) => info.colors)));
+    const styleTaste = tasteOf(taste.styles, lookStyles(items));
+    const level = lookFormality(items.map((item, i) => ({ formality: infos[i]?.formality ?? 1, category: item.category })));
+    const formalityTaste = level === null ? 0 : tasteOf(taste.formality, [level]);
+    const similar = TASTE_MIX.items * itemTaste + TASTE_MIX.styles * styleTaste + TASTE_MIX.formality * formalityTaste;
+    raw += similar + TASTE_MIX.colors * colorTaste;
+
+    const exact = prepared.exactFeedback(setKey(ids));
     if (exact === 'up') raw += 1;
     if (exact === 'down') raw -= 2;
-    components.feedback = clamp01(0.5 + raw / 2);
-    if (exact === 'up' || liked > 0) reasons.push({ text: 'Builds on looks you liked', strength: 0.75 });
-    else if (saved > 0) reasons.push({ text: "Pairs pieces you've saved together before", strength: 0.65 });
+    const overlap = prepared.dislikedOverlap(ids);
+    if (overlap > 0) dislikeFactor = 1 - 0.6 * overlap;
+    components.feedback = clamp01(0.5 + raw / 2.5);
+
+    if (overlap === 0) {
+      if (exact === 'up' || liked > 0) reasons.push({ text: 'Builds on looks you liked', strength: 0.75 });
+      else if (colorTaste >= 0.25) reasons.push({ text: "Uses colors you've rated highly", strength: 0.7 });
+      else if (similar >= 0.15) reasons.push({ text: 'Similar to looks you liked', strength: 0.7 });
+      else if (saved > 0) reasons.push({ text: "Pairs pieces you've saved together before", strength: 0.65 });
+    }
   }
 
   // Novelty: avoid repeating recent suggestions.
@@ -661,10 +797,21 @@ export function scoreOutfit(
   }
 
   return {
-    score: weightedScore(components, rules.weights),
+    score: weightedScore(components, rules.weights) * dislikeFactor,
     reasons: topReasons(reasons),
     components,
   };
+}
+
+/** Share of the learned-taste signal per feature (sums to 1). */
+const TASTE_MIX = { items: 0.3, colors: 0.3, styles: 0.2, formality: 0.2 } as const;
+
+/**
+ * Maps a net learned weight to -1…1. One fresh tried-outfit rating (2) ≈ 0.76, one suggestion
+ * rating (1) ≈ 0.46, so a few consistent ratings saturate instead of growing without bound.
+ */
+function squashTaste(value: number): number {
+  return Math.tanh(value / 2);
 }
 
 function weightedScore(components: ScoreBreakdown['components'], weights: StyleRules['weights']): number {

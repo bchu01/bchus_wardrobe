@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useOutfitRepository } from '../../app/RepositoryContext';
+import { useOutfitRepository, useStylistFeedbackRepository } from '../../app/RepositoryContext';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import type { ClothingItem } from '../../core/models/clothing';
@@ -12,13 +12,22 @@ import styles from './Outfits.module.css';
 interface OutfitDetailSheetProps {
   outfit: Outfit;
   pieces: ClothingItem[];
+  /** The user's 👍/👎 for this outfit after trying it, if any. */
+  rating: OutfitRating | null;
+  /** Called after the rating was saved or cleared. */
+  onRated: (rating: OutfitRating | null) => void;
   onEdit: () => void;
   onDuplicated: (copy: Outfit) => void;
   onClose: () => void;
 }
 
-export function OutfitDetailSheet({ outfit, pieces, onEdit, onDuplicated, onClose }: OutfitDetailSheetProps) {
+type OutfitRating = 'up' | 'down';
+
+export function OutfitDetailSheet({ outfit, pieces, rating, onRated, onEdit, onDuplicated, onClose }: OutfitDetailSheetProps) {
   const repository = useOutfitRepository();
+  const feedbackRepository = useStylistFeedbackRepository();
+  const [rateBusy, setRateBusy] = useState(false);
+  const [rateError, setRateError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
@@ -38,6 +47,22 @@ export function OutfitDetailSheet({ outfit, pieces, onEdit, onDuplicated, onClos
 
   const duplicate = () =>
     run(async () => onDuplicated(await repository.duplicateOutfit(outfit.id)), 'The outfit could not be duplicated.');
+
+  const rate = async (choice: OutfitRating) => {
+    // Tapping the active choice clears the rating.
+    const next = rating === choice ? null : choice;
+    setRateBusy(true);
+    setRateError(null);
+    try {
+      await feedbackRepository.rateOutfit({ id: outfit.id, itemIds: pieces.map((p) => p.id) }, next);
+      onRated(next);
+    } catch (cause) {
+      console.error('Saving the outfit rating failed', cause);
+      setRateError('Your rating couldn’t be saved. Please try again.');
+    } finally {
+      setRateBusy(false);
+    }
+  };
 
   const remove = () => {
     if (!window.confirm(`Delete “${outfit.name}”? Your clothing items are not affected.`)) return;
@@ -72,6 +97,40 @@ export function OutfitDetailSheet({ outfit, pieces, onEdit, onDuplicated, onClos
               </div>
               <PiecesBySlot pieces={pieces} />
             </>
+          )}
+
+          {pieces.length > 0 && (
+            <div className={styles.tried}>
+              <div className={styles.triedRow} role="group" aria-label="Tried it?">
+                <span className={styles.triedLabel}>Tried it?</span>
+                <button
+                  type="button"
+                  className={styles.triedButton}
+                  aria-pressed={rating === 'up'}
+                  aria-label={rating === 'up' ? 'Loved it (tap to clear)' : 'Loved it'}
+                  disabled={rateBusy}
+                  onClick={() => void rate('up')}
+                >
+                  <span aria-hidden="true">👍</span> Loved it
+                </button>
+                <button
+                  type="button"
+                  className={styles.triedButton}
+                  aria-pressed={rating === 'down'}
+                  aria-label={rating === 'down' ? 'Not for me (tap to clear)' : 'Not for me'}
+                  disabled={rateBusy}
+                  onClick={() => void rate('down')}
+                >
+                  <span aria-hidden="true">👎</span> Not for me
+                </button>
+              </div>
+              <p className={styles.triedHint}>Ratings teach Style me what you like.</p>
+              {rateError && (
+                <p className={styles.error} role="alert">
+                  {rateError}
+                </p>
+              )}
+            </div>
           )}
 
           {(outfit.tags.length > 0 || outfit.notes) && (

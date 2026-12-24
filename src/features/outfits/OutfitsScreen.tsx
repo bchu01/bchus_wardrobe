@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useStylistFeedbackRepository } from '../../app/RepositoryContext';
 import { Button } from '../../components/Button';
 import type { ClothingItem, ItemId } from '../../core/models/clothing';
 import type { Outfit, OutfitId } from '../../core/models/outfit';
@@ -21,6 +22,21 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
   const [editor, setEditor] = useState<EditorState>({ mode: 'closed' });
   const [generating, setGenerating] = useState(false);
   const [styling, setStyling] = useState(false);
+  const feedbackRepository = useStylistFeedbackRepository();
+  const [ratings, setRatings] = useState<ReadonlyMap<OutfitId, 'up' | 'down'>>(new Map());
+
+  const loadRatings = useCallback(
+    () =>
+      feedbackRepository.listOutfitRatings().then(setRatings, (cause: unknown) => {
+        // Badges are a convenience; outfits still work without them.
+        console.error('Loading outfit ratings failed', cause);
+      }),
+    [feedbackRepository],
+  );
+
+  useEffect(() => {
+    void loadRatings();
+  }, [loadRatings]);
 
   const itemsById = useMemo(
     () => new Map<ItemId, ClothingItem>(items.status === 'ready' ? items.data.map((i) => [i.id, i]) : []),
@@ -98,7 +114,12 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
         <ul className={styles.list}>
           {list.map((outfit) => (
             <li key={outfit.id}>
-              <OutfitCard outfit={outfit} pieces={resolvePieces(outfit.itemIds, itemsById)} onOpen={() => setSelectedId(outfit.id)} />
+              <OutfitCard
+                outfit={outfit}
+                pieces={resolvePieces(outfit.itemIds, itemsById)}
+                rating={ratings.get(outfit.id) ?? null}
+                onOpen={() => setSelectedId(outfit.id)}
+              />
             </li>
           ))}
         </ul>
@@ -107,10 +128,22 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
       {selected && (
         <OutfitDetailSheet
           outfit={selected}
+          rating={ratings.get(selected.id) ?? null}
+          onRated={(rating) =>
+            setRatings((current) => {
+              const next = new Map(current);
+              if (rating) next.set(selected.id, rating);
+              else next.delete(selected.id);
+              return next;
+            })
+          }
           pieces={resolvePieces(selected.itemIds, itemsById)}
           onEdit={() => setEditor({ mode: 'edit', outfit: selected })}
           onDuplicated={(copy) => setSelectedId(copy.id)}
-          onClose={() => setSelectedId(null)}
+          onClose={() => {
+            setSelectedId(null);
+            void loadRatings();
+          }}
         />
       )}
       {editor.mode !== 'closed' && items.status === 'ready' && (
@@ -148,10 +181,24 @@ export function OutfitsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void }
   );
 }
 
-function OutfitCard({ outfit, pieces, onOpen }: { outfit: Outfit; pieces: ClothingItem[]; onOpen: () => void }) {
+interface OutfitCardProps {
+  outfit: Outfit;
+  pieces: ClothingItem[];
+  rating: 'up' | 'down' | null;
+  onOpen: () => void;
+}
+
+function OutfitCard({ outfit, pieces, rating, onOpen }: OutfitCardProps) {
   return (
     <button type="button" className={styles.card} onClick={onOpen}>
-      <OutfitCollage pieces={pieces} layout={outfit.layout} />
+      <span className={styles.cardMedia}>
+        <OutfitCollage pieces={pieces} layout={outfit.layout} />
+        {rating && (
+          <span className={styles.ratingBadge} role="img" aria-label={rating === 'up' ? 'You loved it' : 'Not for you'}>
+            {rating === 'up' ? '👍' : '👎'}
+          </span>
+        )}
+      </span>
       <span className={styles.cardName}>{outfit.name}</span>
       <span className={styles.cardMeta}>
         {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'}

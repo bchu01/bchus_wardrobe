@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClothingItem } from '../src/core/models/clothing';
 import { DEFAULT_RULES } from '../src/core/stylist/rules';
+import { outfitFeedbackPrompt } from '../src/core/stylist/feedbackSignals';
 import { createRulesStylist, suggestOutfits } from '../src/core/stylist/rulesStylist';
 import type { StylistResult, Suggestion } from '../src/core/stylist/types';
 import { makeItem } from './fixtures';
@@ -158,6 +159,23 @@ describe('rules stylist', () => {
     for (const prompt of ['dinner', 'minimalist look no black', 'something for a cold hike', 'style these pants', '']) {
       const result = await stylist.suggest(makeRequest(prompt), makeContext(list), seeded(14));
       for (const s of okSuggestions(result)) expect(s.itemIds.every((id) => ids.has(id))).toBe(true);
+    }
+  });
+
+  it('avoids a look the user tried and disliked', () => {
+    const request = makeRequest('dinner');
+    const before = okSuggestions(suggestOutfits(rules, request, makeContext(list), seeded(5)));
+    const top = before[0];
+    if (!top) throw new Error('Expected a suggestion');
+    const disliked = new Set(top.itemIds);
+    const feedback = [
+      { id: 'f', itemIds: top.itemIds, rating: 'down' as const, prompt: outfitFeedbackPrompt('o1'), createdAt: new Date().toISOString() },
+    ];
+    const after = okSuggestions(suggestOutfits(rules, request, makeContext(list, { feedback }), seeded(5)));
+    for (const s of after) {
+      const shared = s.itemIds.filter((id) => disliked.has(id)).length;
+      const union = new Set([...s.itemIds, ...disliked]).size;
+      expect(shared / union).toBeLessThan(0.75);
     }
   });
 });

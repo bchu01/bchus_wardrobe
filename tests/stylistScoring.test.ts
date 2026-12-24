@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { colorHarmony, itemFormality, leatherMatch, prepareScoring, scoreOutfit } from '../src/core/stylist/scoring';
+import type { ClothingItem } from '../src/core/models/clothing';
+import { outfitFeedbackPrompt } from '../src/core/stylist/feedbackSignals';
+import type { StylistFeedback } from '../src/core/stylist/types';
 import { makeItem } from './fixtures';
 import { constraintsOf, fixtureRules, fixtureWardrobe, makeContext } from './stylistFixtures';
 
@@ -129,5 +132,75 @@ describe('scoreOutfit', () => {
     const layered = scoreOutfit([items.tee, items.sweater, items.coat, items.jeans], winter, rules, ctx);
     const bare = scoreOutfit([items.tee, items.shorts], winter, rules, ctx);
     expect(layered.components.seasonFit ?? 0).toBeGreaterThan(bare.components.seasonFit ?? 0);
+  });
+
+  describe('learning from ratings', () => {
+    const NOW = Date.parse('2026-12-24T00:00:00Z');
+    const at = (daysAgo: number) => new Date(NOW - daysAgo * 24 * 60 * 60 * 1000).toISOString();
+    type Rating = 'up' | 'down';
+    const tried = (outfitId: string, ids: string[], rating: Rating, daysAgo = 0) => ({
+      id: `t-${outfitId}-${rating}`,
+      itemIds: ids,
+      rating,
+      prompt: outfitFeedbackPrompt(outfitId),
+      createdAt: at(daysAgo),
+    });
+    const suggestion = (ids: string[], rating: Rating, daysAgo = 0) => ({
+      id: `s-${rating}`,
+      itemIds: ids,
+      rating,
+      prompt: 'anything',
+      createdAt: at(daysAgo),
+    });
+    const score = (look: ClothingItem[], feedback: StylistFeedback[], wardrobe = list) => {
+      const ctx = makeContext(wardrobe, { feedback });
+      return scoreOutfit(look, constraintsOf(), rules, ctx, prepareScoring(ctx, rules, { now: NOW }));
+    };
+
+    // A never-rated look in the same palette and style as the smart look below.
+    const blueShirt = makeItem({ name: 'Blue shirt', category: 'tops', colors: ['light blue'], styles: ['smart'] });
+    const greyChinos = makeItem({ name: 'Grey chinos', category: 'bottoms', colors: ['grey'], styles: ['smart'] });
+    const brownShoes = makeItem({ name: 'Brown shoes', category: 'shoes', colors: ['brown'], styles: ['smart'] });
+    const wardrobe = [...list, blueShirt, greyChinos, brownShoes];
+    const smart = [items.oxford, items.trousers, items.loafers];
+    const similar = [blueShirt, greyChinos, brownShoes];
+    const casual = [items.tee, items.jeans, items.sneakers];
+    const smartIds = smart.map((i) => i.id);
+
+    it('a liked palette and style boosts unseen but similar looks', () => {
+      const liked = score(similar, [tried('o1', smartIds, 'up')], wardrobe);
+      const disliked = score(similar, [tried('o1', smartIds, 'down')], wardrobe);
+      const unrelated = score(casual, [tried('o1', smartIds, 'up')], wardrobe);
+      expect(liked.components.feedback ?? 0).toBeGreaterThan(0.6);
+      expect(disliked.components.feedback ?? 1).toBeLessThan(0.4);
+      expect(unrelated.components.feedback).toBeCloseTo(0.5);
+      expect(liked.score).toBeGreaterThan(disliked.score);
+      expect(liked.reasons).toContain("Uses colors you've rated highly");
+      expect(liked.reasons.filter((r) => /liked|rated/.test(r))).toHaveLength(1);
+    });
+
+    it('strongly penalises a disliked look and near copies of it', () => {
+      const none = score(smart, []).score;
+      const exact = score(smart, [tried('o1', smartIds, 'down')]);
+      const nearCopy = score([...smart, items.belt], [tried('o1', smartIds, 'down')]);
+      expect(exact.score).toBeLessThan(none * 0.5);
+      expect(nearCopy.score).toBeLessThan(score([...smart, items.belt], []).score * 0.6);
+      expect(exact.reasons.some((r) => /liked|rated/.test(r))).toBe(false);
+    });
+
+    it('tried-outfit ratings outweigh suggestion ratings', () => {
+      const triedUp = score(smart, [tried('o1', smartIds, 'up'), suggestion(smartIds, 'down')]);
+      const triedDown = score(smart, [tried('o1', smartIds, 'down'), suggestion(smartIds, 'up')]);
+      expect(triedUp.components.feedback ?? 0).toBeGreaterThan(0.5);
+      expect(triedDown.components.feedback ?? 1).toBeLessThan(0.5);
+      expect(triedUp.score).toBeGreaterThan(triedDown.score);
+    });
+
+    it('older ratings count for less', () => {
+      const fresh = score(similar, [tried('o1', smartIds, 'up', 0)], wardrobe).components.feedback ?? 0;
+      const old = score(similar, [tried('o1', smartIds, 'up', 365)], wardrobe).components.feedback ?? 0;
+      expect(fresh).toBeGreaterThan(old);
+      expect(old).toBeGreaterThan(0.5);
+    });
   });
 });
