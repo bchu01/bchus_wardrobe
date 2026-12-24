@@ -298,3 +298,59 @@
   object-fit: contain;
   padding: 8%;
 }
+
+/* ---------- Generator ---------- */
+.generatedActions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.lockButton,
+.excludeButton {
+  min-height: var(--tap-target);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lockButton {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-1);
+}
+
+.lockButton[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.excludeButton {
+  flex: none;
+  width: var(--tap-target);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.excludedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.headerActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
