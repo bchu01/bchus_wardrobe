@@ -14,12 +14,15 @@ import {
   SEASONS,
   SUGGESTED_COLORS,
   SUGGESTED_STYLES,
+  hasTransparentDisplay,
   parseTags,
   type Category,
   type ClothingItem,
   type CropRect,
   type ImageId,
   type Layer,
+  type OutlinePoint,
+  type PhotoEdit,
   type Season,
 } from '../../core/models/clothing';
 import { ImageImportError, processImportedImage } from '../../core/services/imageProcessing';
@@ -88,11 +91,17 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     removeBgChoice ?? (photo.status === 'existing' ? Boolean(existingData?.cutout) : readRemoveBackgroundPreference());
   const [cutoutNote, setCutoutNote] = useState<string | null>(null);
   const [cropping, setCropping] = useState(false);
-  // The untouched original and its current crop: every reprocess starts from these.
+  // The untouched original and its current crop / traced outline: every reprocess starts from these.
   const originalSource =
     photo.status === 'ready' ? photo.image.original : photo.status === 'existing' ? existingData?.original : undefined;
   const currentCrop: CropRect | null =
     photo.status === 'ready' ? photo.image.crop : photo.status === 'existing' ? (existingData?.crop ?? null) : null;
+  const currentOutline: OutlinePoint[] | null =
+    photo.status === 'ready'
+      ? photo.image.outline
+      : photo.status === 'existing'
+        ? (existingData?.outline ?? null)
+        : null;
   const [values, setValues] = useState<FormValues>(item ? valuesFromItem(item) : EMPTY_VALUES);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -106,12 +115,12 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
   const hasPhoto = photo.status === 'ready' || photo.status === 'existing';
   const canSave = hasPhoto && values.category !== null && !saving && (!isEdit || dirty);
 
-  const process = async (source: Blob, removeBackground: boolean, crop: CropRect | null) => {
+  const process = async (source: Blob, removeBackground: boolean, edit: PhotoEdit) => {
     const previous = photo;
     setPhoto({ status: 'processing' });
     setCutoutNote(null);
     try {
-      const result = await processImportedImage(source, { removeBackground, crop });
+      const result = await processImportedImage(source, { removeBackground, crop: edit.crop, outline: edit.outline });
       setPhoto({ status: 'ready', image: result.image });
       setCutoutNote(result.cutoutNote);
       setDirty(true);
@@ -126,19 +135,19 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     const file = event.target.files?.[0];
     event.target.value = ''; // allow picking the same file again
     if (!file) return; // user cancelled the picker
-    void process(file, removeBg, null); // a new photo starts uncropped
+    void process(file, removeBg, { crop: null, outline: null }); // a new photo starts uncropped
   };
 
   const toggleRemoveBackground = (enabled: boolean) => {
     setRemoveBgChoice(enabled);
     writeRemoveBackgroundPreference(enabled);
     // Re-run on the untouched original so turning it off restores the full photo.
-    if (originalSource) void process(originalSource, enabled, currentCrop);
+    if (originalSource) void process(originalSource, enabled, { crop: currentCrop, outline: currentOutline });
   };
 
-  const applyCrop = (crop: CropRect | null) => {
+  const applyCrop = (edit: PhotoEdit) => {
     setCropping(false);
-    if (originalSource) void process(originalSource, removeBg, crop);
+    if (originalSource) void process(originalSource, removeBg, edit);
   };
 
   const requestClose = () => {
@@ -187,7 +196,7 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
             onClick={() => setCropping(true)}
             disabled={!originalSource}
           >
-            {currentCrop ? 'Adjust crop' : 'Crop photo'}
+            {currentCrop || currentOutline ? 'Adjust crop' : 'Crop photo'}
           </Button>
         )}
         <label className={styles.switchRow}>
@@ -195,15 +204,18 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
             type="checkbox"
             role="switch"
             className={styles.switch}
-            checked={removeBg}
-            disabled={photo.status === 'processing' || (photo.status === 'existing' && !existingData)}
+            checked={removeBg && !currentOutline}
+            disabled={
+              photo.status === 'processing' || (photo.status === 'existing' && !existingData) || currentOutline !== null
+            }
             onChange={(e) => toggleRemoveBackground(e.target.checked)}
           />
           <span>
             <span className={styles.switchLabel}>Remove background</span>
             <span className={styles.switchHint}>
-              Crops to the clothing and saves a transparent PNG. Works best on a plain surface. Use Crop photo first to
-              cut out a busy background.
+              {currentOutline
+                ? 'Traced outline already removes the background.'
+                : 'Crops to the clothing and saves a transparent PNG. Works best on a plain surface. Use Crop photo first to cut out a busy background.'}
             </span>
           </span>
         </label>
@@ -296,6 +308,7 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
         <CropPhotoSheet
           source={originalSource}
           initialCrop={currentCrop}
+          initialOutline={currentOutline}
           onApply={applyCrop}
           onClose={() => setCropping(false)}
         />
@@ -387,8 +400,8 @@ function PhotoPicker({ photo, alt, onFile }: PhotoPickerProps) {
             blob={shown.image.cutout ?? shown.image.cropped ?? shown.image.thumbnail}
             alt={alt}
             className={styles.photoPreview}
-            data-cutout={shown.image.cutout ? 'true' : undefined}
-            data-cropped={!shown.image.cutout && shown.image.cropped ? 'true' : undefined}
+            data-cutout={hasTransparentDisplay(shown.image) ? 'true' : undefined}
+            data-cropped={!hasTransparentDisplay(shown.image) && shown.image.cropped ? 'true' : undefined}
           />
         )}
         {shown.status === 'existing' && <ItemThumbnail imageId={shown.imageId} alt={alt} />}

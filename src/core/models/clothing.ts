@@ -121,6 +121,64 @@ export function cropToPixels(crop: CropRect, width: number, height: number): { x
   };
 }
 
+/** A point on a traced outline, as fractions (0–1) of the original photo (after EXIF rotation). */
+export interface OutlinePoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * How the user cropped a photo: a box crop, a traced outline, or neither (whole photo).
+ * At most one is set; a traced outline wins if both are given.
+ */
+export interface PhotoEdit {
+  crop: CropRect | null;
+  outline: OutlinePoint[] | null;
+}
+
+/** A traced outline needs at least a triangle; more points than this are thinned out. */
+export const MIN_OUTLINE_POINTS = 3;
+export const MAX_OUTLINE_POINTS = 600;
+/** Smallest traced area, as a fraction of the photo, so a stray tap isn't treated as a crop. */
+export const MIN_OUTLINE_AREA = 0.002;
+
+/** Area enclosed by a closed polygon (shoelace formula), in photo fractions. */
+export function polygonArea(points: readonly OutlinePoint[]): number {
+  let twice = 0;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length] ?? p;
+    twice += p.x * q.y - q.x * p.y;
+  });
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * Clamps a traced outline into the photo and thins it to at most MAX_OUTLINE_POINTS.
+ * Returns null when it is missing or too small to be a deliberate trace.
+ */
+export function normalizeOutline(points: readonly OutlinePoint[] | null | undefined): OutlinePoint[] | null {
+  if (!points) return null;
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  let clean = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ x: clamp(p.x), y: clamp(p.y) }));
+  if (clean.length > MAX_OUTLINE_POINTS) {
+    const stride = clean.length / MAX_OUTLINE_POINTS;
+    clean = Array.from({ length: MAX_OUTLINE_POINTS }, (_, i) => clean[Math.floor(i * stride)]).filter(
+      (p): p is OutlinePoint => p !== undefined,
+    );
+  }
+  if (clean.length < MIN_OUTLINE_POINTS || polygonArea(clean) < MIN_OUTLINE_AREA) return null;
+  return clean;
+}
+
+/** The smallest rectangle containing the outline. */
+export function outlineBounds(points: readonly OutlinePoint[]): CropRect {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
 export interface StoredImage {
   id: ImageId;
   /** The photo as imported. Always preserved, so background removal can be redone or undone. */
@@ -132,7 +190,12 @@ export interface StoredImage {
   cutout?: Blob | null;
   /** Manual crop applied before background removal / thumbnails; null/absent = whole photo. */
   crop?: CropRect | null;
-  /** JPEG of the cropped photo, stored only when cropped without a cutout. Shown instead of the original. */
+  /** Traced (freehand) outline; everything outside it becomes transparent. Replaces background removal. */
+  outline?: OutlinePoint[] | null;
+  /**
+   * The cropped photo, stored only when cropped without a cutout: JPEG for a box crop, transparent
+   * PNG for a traced outline. Shown instead of the original.
+   */
   cropped?: Blob | null;
   /** Small image used in grids: PNG when a cutout exists (keeps transparency), else JPEG. */
   thumbnail: Blob;
@@ -202,4 +265,9 @@ function defaultItemName(draft: ClothingItemDraft): string {
 /** The image to show at full size: cutout, else manual crop, else the original. */
 export function displayBlob(image: Pick<StoredImage, 'original' | 'cutout' | 'cropped'>): Blob {
   return image.cutout ?? image.cropped ?? image.original;
+}
+
+/** True when the displayed image has a transparent background (auto cutout or traced outline). */
+export function hasTransparentDisplay(image: Pick<StoredImage, 'cutout' | 'cropped' | 'outline'>): boolean {
+  return Boolean(image.cutout) || Boolean(image.outline && image.cropped);
 }

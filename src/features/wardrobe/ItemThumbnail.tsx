@@ -1,5 +1,5 @@
 import { BlobImage } from '../../components/BlobImage';
-import { displayBlob, type ImageId } from '../../core/models/clothing';
+import { displayBlob, hasTransparentDisplay, type ImageId } from '../../core/models/clothing';
 import { useStoredImage } from './hooks';
 import styles from './Wardrobe.module.css';
 
@@ -22,7 +22,7 @@ export function ItemThumbnail({ imageId, alt, variant = 'thumbnail' }: ItemThumb
     );
   }
 
-  const { cutout, thumbnail } = image.data;
+  const { thumbnail } = image.data;
   // Full-size display shows the cutout or manual crop when there is one; the original is kept untouched.
   const blob = variant === 'original' ? displayBlob(image.data) : thumbnail;
   return (
@@ -32,7 +32,7 @@ export function ItemThumbnail({ imageId, alt, variant = 'thumbnail' }: ItemThumb
       alt={alt}
       className={variant === 'original' ? styles.detailImage : styles.tileImage}
       decoding="async"
-      data-cutout={cutout ? 'true' : undefined}
+      data-cutout={hasTransparentDisplay(image.data) ? 'true' : undefined}
       onError={(event) => {
         // e.g. a HEIC original in a browser that cannot decode it: show the JPEG thumbnail instead.
         const img = event.currentTarget;

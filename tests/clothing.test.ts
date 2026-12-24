@@ -3,6 +3,11 @@ import {
   CATEGORIES,
   cropToPixels,
   displayBlob,
+  hasTransparentDisplay,
+  MAX_OUTLINE_POINTS,
+  normalizeOutline,
+  outlineBounds,
+  polygonArea,
   isCategory,
   normalizeCrop,
   normalizeDraft,
@@ -152,5 +157,53 @@ describe('displayBlob', () => {
     expect(displayBlob({ original, cutout, cropped })).toBe(cutout);
     expect(displayBlob({ original, cutout: null, cropped })).toBe(cropped);
     expect(displayBlob({ original })).toBe(original);
+  });
+});
+
+describe('traced outlines', () => {
+  const square = [
+    { x: 0.2, y: 0.2 },
+    { x: 0.6, y: 0.2 },
+    { x: 0.6, y: 0.7 },
+    { x: 0.2, y: 0.7 },
+  ];
+
+  it('measures the enclosed area', () => {
+    expect(polygonArea(square)).toBeCloseTo(0.2);
+    expect(polygonArea([...square].reverse())).toBeCloseTo(0.2);
+  });
+
+  it('finds the bounding box', () => {
+    const b = outlineBounds(square);
+    expect(b.x).toBeCloseTo(0.2);
+    expect(b.y).toBeCloseTo(0.2);
+    expect(b.width).toBeCloseTo(0.4);
+    expect(b.height).toBeCloseTo(0.5);
+  });
+
+  it('rejects missing, too-short or tiny traces', () => {
+    expect(normalizeOutline(null)).toBeNull();
+    expect(normalizeOutline(square.slice(0, 2))).toBeNull();
+    expect(normalizeOutline([{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }, { x: 0.5, y: 0.51 }])).toBeNull();
+  });
+
+  it('clamps points into the photo and drops non-numbers', () => {
+    const outline = normalizeOutline([{ x: -0.2, y: 0.1 }, { x: 0.9, y: Number.NaN }, { x: 1.4, y: 0.1 }, { x: 0.5, y: 0.8 }]);
+    expect(outline).toEqual([{ x: 0, y: 0.1 }, { x: 1, y: 0.1 }, { x: 0.5, y: 0.8 }]);
+  });
+
+  it('thins very long traces', () => {
+    const circle = Array.from({ length: 3000 }, (_, i) => {
+      const a = (i / 3000) * Math.PI * 2;
+      return { x: 0.5 + 0.3 * Math.cos(a), y: 0.5 + 0.3 * Math.sin(a) };
+    });
+    expect(normalizeOutline(circle)?.length).toBe(MAX_OUTLINE_POINTS);
+  });
+
+  it('reports a transparent display for traced crops and cutouts', () => {
+    const blob = new Blob(['x']);
+    expect(hasTransparentDisplay({ cutout: blob })).toBe(true);
+    expect(hasTransparentDisplay({ cropped: blob, outline: square })).toBe(true);
+    expect(hasTransparentDisplay({ cropped: blob, outline: null })).toBe(false);
   });
 });

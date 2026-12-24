@@ -6,6 +6,7 @@ import {
   type CropRect,
   type ImageId,
   type ItemId,
+  type OutlinePoint,
   type StoredImage,
 } from '../models/clothing';
 import { createId } from '../utils/id';
@@ -15,6 +16,7 @@ export interface ProcessedImage {
   original: Blob;
   cutout: Blob | null;
   crop: CropRect | null;
+  outline: OutlinePoint[] | null;
   cropped: Blob | null;
   thumbnail: Blob;
   width: number;
@@ -70,6 +72,7 @@ export class DexieWardrobeRepository implements WardrobeRepository {
       original: image.original,
       cutout: image.cutout,
       crop: image.crop,
+      outline: image.outline,
       cropped: image.cropped,
       thumbnail: image.thumbnail,
       width: image.width,

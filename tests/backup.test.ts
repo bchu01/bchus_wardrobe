@@ -34,8 +34,27 @@ const image = (seed: number): ProcessedImage => ({
   cutout: seed % 2 === 1 ? new Blob([new Uint8Array([137, 80, 78, 71, seed])], { type: 'image/png' }) : null,
   // Even seeds get a manual crop (stored as a cropped JPEG) instead.
   crop: seed % 2 === 0 ? { x: 0.1, y: 0.2, width: 0.5, height: 0.6 } : null,
+  outline: null,
   cropped: seed % 2 === 0 ? new Blob([new Uint8Array([255, 216, seed])], { type: 'image/jpeg' }) : null,
   thumbnail: new Blob([new Uint8Array([seed, 128])], { type: 'image/jpeg' }),
+  width: 400,
+  height: 300,
+});
+
+const triangle = [
+  { x: 0.1, y: 0.1 },
+  { x: 0.9, y: 0.2 },
+  { x: 0.5, y: 0.95 },
+];
+
+// A traced outline: transparent PNG in `cropped`, no cutout or box crop.
+const tracedImage = (): ProcessedImage => ({
+  original: new Blob([new Uint8Array([3, 200, 255, 0, 17])], { type: 'image/jpeg' }),
+  cutout: null,
+  crop: null,
+  outline: triangle,
+  cropped: new Blob([new Uint8Array([137, 80, 78, 71, 3])], { type: 'image/png' }),
+  thumbnail: new Blob([new Uint8Array([3, 128])], { type: 'image/png' }),
   width: 400,
   height: 300,
 });
@@ -105,6 +124,48 @@ describe('backup round trip', () => {
 
     await expect(restoreBackup(target.db, backup)).rejects.toBeInstanceOf(BackupValidationError);
     expect((await target.wardrobe.listItems()).map((i) => i.name)).toEqual(['Keep me']);
+  });
+});
+
+describe('traced outlines in backups', () => {
+  it('round-trips the outline and its transparent PNG', async () => {
+    const source = setup();
+    const scarf = await source.wardrobe.addItem(draft('Scarf'), tracedImage());
+    const target = setup();
+    await restoreBackup(target.db, parseBackup(JSON.stringify(await createBackup(source.db))));
+
+    const restored = await target.wardrobe.getImage(scarf.imageId);
+    expect(restored?.outline).toEqual(triangle);
+    expect(restored?.crop).toBeNull();
+    expect(restored?.cutout).toBeNull();
+    if (!restored?.cropped) throw new Error('traced photo not restored');
+    expect(restored.cropped.type).toBe('image/png');
+    expect(new Uint8Array(await restored.cropped.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71, 3]));
+  });
+
+  it('rejects damaged outlines', async () => {
+    const source = setup();
+    await source.wardrobe.addItem(draft('Scarf'), tracedImage());
+    const text = JSON.stringify(await createBackup(source.db));
+    const withOutline = (outline: unknown) => {
+      const json = JSON.parse(text) as { images: Record<string, unknown>[] };
+      first(json.images).outline = outline;
+      return JSON.stringify(json);
+    };
+
+    expect(first(parseBackup(withOutline(triangle)).images).outline).toEqual(triangle);
+    expect(first(parseBackup(withOutline(null)).images).outline).toBeNull();
+    const tooMany = Array.from({ length: 601 }, (_, i) => ({ x: (i % 10) / 10, y: 0.5 }));
+    for (const bad of [
+      'nope',
+      [{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.5 }],
+      [...triangle.slice(0, 2), { x: 1.5, y: 0.5 }],
+      [...triangle.slice(0, 2), { x: 0.5, y: 'low' }],
+      [...triangle.slice(0, 2), null],
+      tooMany,
+    ]) {
+      expect(() => parseBackup(withOutline(bad)), JSON.stringify(bad).slice(0, 80)).toThrow(/photo 1/);
+    }
   });
 });
 
@@ -183,6 +244,17 @@ describe('older backups', () => {
     }
     const parsed = parseBackup(JSON.stringify(json));
     expect(parsed.images.every((i) => i.crop === null && i.cropped === null)).toBe(true);
+  });
+
+  it('accepts photos without an outline field', async () => {
+    const source = await seeded();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { images: Record<string, unknown>[] };
+    for (const img of json.images) delete img.outline;
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(parsed.images.every((i) => i.outline === null)).toBe(true);
+    const target = setup();
+    await restoreBackup(target.db, parsed);
+    expect((await target.db.images.toArray()).every((i) => i.outline === null)).toBe(true);
   });
 
   it('rejects a photo with an out-of-range crop', async () => {

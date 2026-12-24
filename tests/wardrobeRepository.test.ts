@@ -26,6 +26,7 @@ const image = (): ProcessedImage => ({
   original: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpeg' }),
   cutout: null,
   crop: null,
+  outline: null,
   cropped: null,
   thumbnail: new Blob([new Uint8Array([5, 6])], { type: 'image/jpeg' }),
   width: 4032,
@@ -45,6 +46,25 @@ const draft = (overrides: Partial<ClothingItemDraft> = {}): ClothingItemDraft =>
 });
 
 describe('DexieWardrobeRepository', () => {
+  it('stores a traced outline with the photo', async () => {
+    const { repository } = openRepository(freshDatabaseName());
+    const outline = [
+      { x: 0.1, y: 0.1 },
+      { x: 0.9, y: 0.2 },
+      { x: 0.5, y: 0.9 },
+    ];
+    const cropped = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    const saved = await repository.addItem(draft(), { ...image(), outline, cropped });
+
+    const stored = await repository.getImage(saved.imageId);
+    expect(stored?.outline).toEqual(outline);
+    expect(stored?.crop).toBeNull();
+    expect(stored?.cropped?.type).toBe('image/png');
+
+    const updated = await repository.updateItem(saved.id, draft(), image());
+    expect((await repository.getImage(updated.imageId))?.outline).toBeNull();
+  });
+
   it('saves an item with its image and reads both back', async () => {
     const { repository } = openRepository(freshDatabaseName());
     const saved = await repository.addItem(draft(), image());

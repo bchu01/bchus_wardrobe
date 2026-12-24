@@ -29,6 +29,7 @@ const image = (): ProcessedImage => ({
   original: new Blob([new Uint8Array([1])], { type: 'image/jpeg' }),
   cutout: null,
   crop: null,
+  outline: null,
   cropped: null,
   thumbnail: new Blob([new Uint8Array([2])], { type: 'image/jpeg' }),
   width: 10,

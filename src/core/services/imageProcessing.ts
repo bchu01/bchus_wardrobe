@@ -1,5 +1,12 @@
 import type { ProcessedImage } from '../storage/wardrobeRepository';
-import { cropToPixels, normalizeCrop, type CropRect } from '../models/clothing';
+import {
+  cropToPixels,
+  normalizeCrop,
+  normalizeOutline,
+  outlineBounds,
+  type CropRect,
+  type OutlinePoint,
+} from '../models/clothing';
 import { CUTOUT_FAILURE_MESSAGES, cutOutBackground } from './autoCrop';
 
 export const THUMBNAIL_MAX_EDGE = 480;
@@ -22,6 +29,11 @@ export interface ProcessOptions {
   removeBackground: boolean;
   /** Manual crop to apply first (fractions of the photo). Omit or null for the whole photo. */
   crop?: CropRect | null;
+  /**
+   * Traced outline to cut out (fractions of the photo). When usable it wins over `crop`, background
+   * removal is skipped, and the result is a transparent PNG stored as `cropped`.
+   */
+  outline?: OutlinePoint[] | null;
 }
 
 export interface ProcessResult {
@@ -38,8 +50,29 @@ export function fitWithin(width: number, height: number, maxEdge: number): { wid
 }
 
 /**
- * Turns a photo into what we store: the untouched original, an optional manual crop, an optional
- * transparent PNG cutout (background removed + cropped), and a small thumbnail of what is shown.
+ * Maps outline points (fractions of the whole photo) into pixel coordinates of an output canvas of
+ * `size` that shows the photo `region` (pixels of a `photoWidth` x `photoHeight` photo).
+ */
+export function outlineToCanvasPoints(
+  outline: readonly OutlinePoint[],
+  photoWidth: number,
+  photoHeight: number,
+  region: Region,
+  size: { width: number; height: number },
+): OutlinePoint[] {
+  const scaleX = size.width / region.width;
+  const scaleY = size.height / region.height;
+  return outline.map((p) => ({
+    x: (p.x * photoWidth - region.x) * scaleX,
+    y: (p.y * photoHeight - region.y) * scaleY,
+  }));
+}
+
+/**
+ * Turns a photo into what we store: the untouched original, an optional manual crop or traced
+ * outline, an optional transparent PNG cutout (background removed + cropped), and a small thumbnail
+ * of what is shown. A usable traced outline wins over the box crop and skips background removal:
+ * everything outside it becomes transparent and it is stored as a PNG in `cropped`.
  * Everything runs on-device; nothing is uploaded.
  */
 export async function processImportedImage(file: Blob, options: ProcessOptions): Promise<ProcessResult> {
@@ -55,6 +88,9 @@ export async function processImportedImage(file: Blob, options: ProcessOptions):
   }
 
   try {
+    const outline = normalizeOutline(options.outline);
+    if (outline) return await processOutline(file, bitmap, outline);
+
     const crop = normalizeCrop(options.crop);
     // The region of the photo we work from: the manual crop, or the whole photo.
     const region = crop
@@ -108,7 +144,7 @@ export async function processImportedImage(file: Blob, options: ProcessOptions):
       : await canvasToBlob(thumbCanvas, 'image/jpeg', THUMBNAIL_QUALITY);
 
     return {
-      image: { original: file, cutout, crop, cropped, thumbnail, width: bitmap.width, height: bitmap.height },
+      image: { original: file, cutout, crop, outline: null, cropped, thumbnail, width: bitmap.width, height: bitmap.height },
       cutoutNote,
     };
   } finally {
@@ -116,7 +152,48 @@ export async function processImportedImage(file: Blob, options: ProcessOptions):
   }
 }
 
-interface Region {
+/** Cuts the traced outline out of the photo: transparent outside, cropped to the outline's bounds. */
+async function processOutline(file: Blob, bitmap: ImageBitmap, outline: OutlinePoint[]): Promise<ProcessResult> {
+  const region = cropToPixels(outlineBounds(outline), bitmap.width, bitmap.height);
+  const size = fitWithin(region.width, region.height, CROPPED_MAX_EDGE);
+  const maskCanvas = makeCanvas(size.width, size.height);
+  const maskContext = context2d(maskCanvas);
+  maskContext.imageSmoothingQuality = 'high';
+
+  const path = new Path2D();
+  outlineToCanvasPoints(outline, bitmap.width, bitmap.height, region, size).forEach((p, i) => {
+    if (i === 0) path.moveTo(p.x, p.y);
+    else path.lineTo(p.x, p.y);
+  });
+  path.closePath();
+  maskContext.clip(path);
+  drawRegion(maskContext, bitmap, region, size);
+  const cropped = await canvasToBlob(maskCanvas, 'image/png');
+
+  const thumbSize = fitWithin(size.width, size.height, THUMBNAIL_MAX_EDGE);
+  const thumbCanvas = makeCanvas(thumbSize.width, thumbSize.height);
+  const thumbContext = context2d(thumbCanvas);
+  thumbContext.imageSmoothingQuality = 'high';
+  drawRegion(thumbContext, maskCanvas, { x: 0, y: 0, width: size.width, height: size.height }, thumbSize);
+  // PNG keeps the transparency outside the outline.
+  const thumbnail = await canvasToBlob(thumbCanvas, 'image/png');
+
+  return {
+    image: {
+      original: file,
+      cutout: null,
+      crop: null,
+      outline,
+      cropped,
+      thumbnail,
+      width: bitmap.width,
+      height: bitmap.height,
+    },
+    cutoutNote: null,
+  };
+}
+
+export interface Region {
   x: number;
   y: number;
   width: number;

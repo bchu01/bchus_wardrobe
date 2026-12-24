@@ -1,4 +1,14 @@
-import { CATEGORIES, LAYERS, SEASONS, type ClothingItem, type CropRect, type StoredImage } from '../models/clothing';
+import {
+  CATEGORIES,
+  LAYERS,
+  MAX_OUTLINE_POINTS,
+  MIN_OUTLINE_POINTS,
+  SEASONS,
+  type ClothingItem,
+  type CropRect,
+  type OutlinePoint,
+  type StoredImage,
+} from '../models/clothing';
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
 import type { WardrobeDatabase } from './database';
 
@@ -25,6 +35,8 @@ interface BackupImage {
   cutout?: EncodedBlob | null;
   /** Optional: absent in backups made before manual cropping existed. */
   crop?: CropRect | null;
+  /** Optional: absent in backups made before traced (freehand) cropping existed. */
+  outline?: OutlinePoint[] | null;
   cropped?: EncodedBlob | null;
   thumbnail: EncodedBlob;
 }
@@ -84,6 +96,7 @@ async function encodeImage(image: StoredImage): Promise<BackupImage> {
     original: await encodeBlob(image.original),
     cutout: image.cutout ? await encodeBlob(image.cutout) : null,
     crop: image.crop ?? null,
+    outline: image.outline ?? null,
     cropped: image.cropped ? await encodeBlob(image.cropped) : null,
     thumbnail: await encodeBlob(image.thumbnail),
   };
@@ -200,7 +213,7 @@ function checkItem(value: unknown, index: number): ClothingItem {
 function checkImage(value: unknown, index: number): BackupImage {
   const where = `photo ${index + 1}`;
   if (!isRecord(value)) throw invalid(where);
-  const { id, width, height, createdAt, original, cutout, crop, cropped, thumbnail } = value;
+  const { id, width, height, createdAt, original, cutout, crop, outline, cropped, thumbnail } = value;
   if (
     !isString(id) ||
     typeof width !== 'number' ||
@@ -209,6 +222,7 @@ function checkImage(value: unknown, index: number): BackupImage {
     !isEncodedBlob(original) ||
     !(cutout === undefined || cutout === null || isEncodedBlob(cutout)) ||
     !(crop === undefined || crop === null || isCropRect(crop)) ||
+    !(outline === undefined || outline === null || isOutline(outline)) ||
     !(cropped === undefined || cropped === null || isEncodedBlob(cropped)) ||
     !isEncodedBlob(thumbnail)
   ) {
@@ -222,6 +236,7 @@ function checkImage(value: unknown, index: number): BackupImage {
     original,
     cutout: cutout ?? null,
     crop: crop ?? null,
+    outline: outline ? outline.map(({ x, y }) => ({ x, y })) : null,
     cropped: cropped ?? null,
     thumbnail,
   };
@@ -232,6 +247,15 @@ function isCropRect(value: unknown): value is CropRect {
   const { x, y, width, height } = value;
   const inRange = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
   return inRange(x) && inRange(y) && inRange(width) && inRange(height) && width > 0 && height > 0;
+}
+
+function isOutline(value: unknown): value is OutlinePoint[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= MIN_OUTLINE_POINTS &&
+    value.length <= MAX_OUTLINE_POINTS &&
+    value.every((point: unknown) => isRecord(point) && isFraction(point.x) && isFraction(point.y))
+  );
 }
 
 function checkOutfit(value: unknown, index: number): Outfit {
@@ -319,6 +343,7 @@ export async function restoreBackup(db: WardrobeDatabase, backup: BackupFile): P
     original: decodeBlob(image.original, `photo ${image.id}`),
     cutout: image.cutout ? decodeBlob(image.cutout, `photo ${image.id}`) : null,
     crop: image.crop ?? null,
+    outline: image.outline ?? null,
     cropped: image.cropped ? decodeBlob(image.cropped, `photo ${image.id}`) : null,
     thumbnail: decodeBlob(image.thumbnail, `photo ${image.id}`),
   }));

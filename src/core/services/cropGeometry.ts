@@ -1,4 +1,4 @@
-import { MIN_CROP_FRACTION, type CropRect } from '../models/clothing';
+import { MIN_CROP_FRACTION, type CropRect, type OutlinePoint } from '../models/clothing';
 
 /** Which edges a drag handle moves. A corner moves two edges; the body (all false) moves the whole box. */
 export interface CropEdges {
@@ -35,4 +35,21 @@ export function resizeCrop(start: CropRect, edges: CropEdges, dx: number, dy: nu
   if (edges.top) top = clamp(top + dy, 0, bottom - MIN_CROP_FRACTION);
   if (edges.bottom) bottom = clamp(bottom + dy, top + MIN_CROP_FRACTION, 1);
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Drops points closer than `minDistance` to the previous kept point, so a slow finger doesn't add noise. */
+export function thinPath(points: readonly OutlinePoint[], minDistance: number): OutlinePoint[] {
+  const kept: OutlinePoint[] = [];
+  for (const p of points) {
+    const last = kept[kept.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= minDistance) kept.push(p);
+  }
+  return kept;
+}
+
+/** SVG path data for a polyline in a 0–1 viewBox; `close` adds the closing segment. */
+export function outlinePathData(points: readonly OutlinePoint[], close: boolean): string {
+  if (points.length === 0) return '';
+  const body = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(4)} ${p.y.toFixed(4)}`).join(' ');
+  return close ? `${body} Z` : body;
 }

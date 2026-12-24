@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_CROP_FRACTION } from '../src/core/models/clothing';
-import { moveCrop, resizeCrop, type CropEdges } from '../src/core/services/cropGeometry';
+import { moveCrop, outlinePathData, resizeCrop, thinPath, type CropEdges } from '../src/core/services/cropGeometry';
 
 const box = { x: 0.2, y: 0.2, width: 0.5, height: 0.5 };
 const edges = (spec: Partial<CropEdges>): CropEdges => ({ left: false, right: false, top: false, bottom: false, ...spec });
@@ -54,5 +54,34 @@ describe('resizeCrop', () => {
     expect(resized.width).toBeCloseTo(MIN_CROP_FRACTION);
     expect(resized.height).toBeCloseTo(MIN_CROP_FRACTION);
     expect(resized.x + resized.width).toBeCloseTo(0.7);
+  });
+});
+
+describe('thinPath', () => {
+  it('drops points too close to the last kept point', () => {
+    const path = [
+      { x: 0, y: 0 },
+      { x: 0.001, y: 0 },
+      { x: 0.02, y: 0 },
+      { x: 0.021, y: 0.001 },
+      { x: 0.05, y: 0 },
+    ];
+    expect(thinPath(path, 0.01)).toEqual([
+      { x: 0, y: 0 },
+      { x: 0.02, y: 0 },
+      { x: 0.05, y: 0 },
+    ]);
+  });
+});
+
+describe('outlinePathData', () => {
+  it('builds an SVG path, optionally closed', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0.25 },
+    ];
+    expect(outlinePathData(points, false)).toBe('M0.0000 0.0000 L0.5000 0.2500');
+    expect(outlinePathData(points, true)).toBe('M0.0000 0.0000 L0.5000 0.2500 Z');
+    expect(outlinePathData([], true)).toBe('');
   });
 });
