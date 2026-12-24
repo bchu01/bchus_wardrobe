@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { useWardrobeRepository } from '../../app/RepositoryContext';
 import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
@@ -14,6 +14,7 @@ import {
   SEASONS,
   SUGGESTED_COLORS,
   SUGGESTED_STYLES,
+  displayBlob,
   hasTransparentDisplay,
   parseTags,
   type Category,
@@ -25,7 +26,8 @@ import {
   type PhotoEdit,
   type Season,
 } from '../../core/models/clothing';
-import { ImageImportError, processImportedImage } from '../../core/services/imageProcessing';
+import { mergeDetectedColors } from '../../core/services/colorDetection';
+import { ImageImportError, detectColorsFromBlob, processImportedImage } from '../../core/services/imageProcessing';
 import { requestPersistentStorage } from '../../core/services/persistentStorage';
 import { ItemNotFoundError, type ProcessedImage } from '../../core/storage/wardrobeRepository';
 import { CropPhotoSheet } from './CropPhotoSheet';
@@ -112,6 +114,53 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
     setDirty(true);
   };
 
+  // Colors detected from the photo. They fill an empty Colors field automatically until the user picks
+  // colors themselves; after that they are only offered as a suggestion and never overwrite a choice.
+  const [detectedColors, setDetectedColors] = useState<string[]>([]);
+  const [colorsAutoFilled, setColorsAutoFilled] = useState(false);
+  const colorsChosenRef = useRef(false);
+  const startedWithColors = (item?.colors.length ?? 0) > 0;
+  const [detecting, setDetecting] = useState(false);
+  const [detectMessage, setDetectMessage] = useState<string | null>(null);
+
+  /** Any color change made by the user: from now on detection only suggests. */
+  const chooseColors = (colors: string[]) => {
+    colorsChosenRef.current = true;
+    setColorsAutoFilled(false);
+    setDetectMessage(null);
+    update('colors', colors);
+  };
+
+  const applyDetectedColors = (found: string[]) => {
+    setDetectedColors(found);
+    // Untouched and the item had no colors: whatever is in the field was auto-filled, so refresh it.
+    if (colorsChosenRef.current || startedWithColors) return;
+    setValues((v) => ({ ...v, colors: found }));
+    setColorsAutoFilled(found.length > 0);
+  };
+
+  const detectFromExistingPhoto = async () => {
+    if (!existingData) return;
+    setDetecting(true);
+    setDetectMessage(null);
+    try {
+      const found = await detectColorsFromBlob(displayBlob(existingData));
+      if (found.length === 0) {
+        setDetectMessage('No clear colors found in this photo. Pick them below.');
+      } else {
+        chooseColors(mergeDetectedColors(values.colors, found));
+        setDetectedColors(found);
+      }
+    } catch (error) {
+      console.error('Color detection failed', error);
+      setDetectMessage('Couldn’t read the colors from this photo. Pick them below.');
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const missingDetected = detectedColors.filter((c) => !values.colors.includes(c));
+
   const hasPhoto = photo.status === 'ready' || photo.status === 'existing';
   const canSave = hasPhoto && values.category !== null && !saving && (!isEdit || dirty);
 
@@ -123,6 +172,7 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
       const result = await processImportedImage(source, { removeBackground, crop: edit.crop, outline: edit.outline });
       setPhoto({ status: 'ready', image: result.image });
       setCutoutNote(result.cutoutNote);
+      applyDetectedColors(result.detectedColors);
       setDirty(true);
     } catch (error) {
       console.error('Photo import failed', error);
@@ -267,12 +317,45 @@ export function ItemFormSheet({ item, onClose }: ItemFormSheetProps) {
             legend="Colors"
             options={colorOptions(withExisting(SUGGESTED_COLORS, values.colors))}
             value={values.colors}
-            onChange={(v) => update('colors', v)}
+            onChange={chooseColors}
           />
+          {colorsAutoFilled ? (
+            <p className={styles.hint}>Detected from the photo — tap to change.</p>
+          ) : (
+            missingDetected.length > 0 && (
+              <p className={styles.detectedColors}>
+                <span>Detected: {detectedColors.join(', ')}</span>
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={() => chooseColors(mergeDetectedColors(values.colors, detectedColors))}
+                >
+                  Use these
+                </button>
+              </p>
+            )
+          )}
+          {photo.status === 'existing' && existingData && (
+            <div className={styles.detectedColors}>
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => void detectFromExistingPhoto()}
+                disabled={detecting}
+              >
+                {detecting ? 'Detecting…' : 'Detect from photo'}
+              </button>
+              {detectMessage && (
+                <span className={styles.hint} role="status">
+                  {detectMessage}
+                </span>
+              )}
+            </div>
+          )}
           <AddValueField
             label="Add a color"
             placeholder="e.g. teal, heather grey"
-            onAdd={(color) => update('colors', values.colors.includes(color) ? values.colors : [...values.colors, color])}
+            onAdd={(color) => chooseColors(values.colors.includes(color) ? values.colors : [...values.colors, color])}
           />
         </div>
         <MultiChoiceChips
