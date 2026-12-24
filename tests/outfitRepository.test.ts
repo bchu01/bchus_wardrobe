@@ -128,6 +128,82 @@ describe('DexieOutfitRepository', () => {
   });
 });
 
+describe('collage layout persistence', () => {
+  const piece = (itemId: string, x = 0.5) => ({ itemId, x, y: 0.5, w: 0.4, z: 0 });
+
+  it('creates, updates and duplicates with the layout', async () => {
+    const { wardrobe, outfits } = setup();
+    const [tee, jeans] = await addItems(wardrobe, 'Tee', 'Jeans');
+    const layout = { pieces: [piece(tee, 0.3), piece(jeans, 0.7)] };
+    const created = await outfits.createOutfit({ name: 'Look', itemIds: [tee, jeans], tags: [], notes: '', layout });
+    expect((await outfits.getOutfit(created.id))?.layout).toEqual(layout);
+
+    const moved = { pieces: [piece(tee, 0.2), { ...piece(jeans, 0.8), z: 3 }] };
+    await outfits.updateOutfit(created.id, { name: 'Look', itemIds: [tee, jeans], tags: [], notes: '', layout: moved });
+    expect((await outfits.getOutfit(created.id))?.layout).toEqual(moved);
+
+    const copy = await outfits.duplicateOutfit(created.id);
+    expect(copy.layout).toEqual(moved);
+    expect(copy.layout).not.toBe(moved);
+
+    await outfits.updateOutfit(created.id, { name: 'Look', itemIds: [tee, jeans], tags: [], notes: '', layout: null });
+    expect((await outfits.getOutfit(created.id))?.layout).toBeNull();
+  });
+
+  it('keeps the stored layout for remaining pieces when a draft has no layout', async () => {
+    const { wardrobe, outfits } = setup();
+    const [tee, jeans, coat] = await addItems(wardrobe, 'Tee', 'Jeans', 'Coat');
+    const created = await outfits.createOutfit({
+      name: 'Look',
+      itemIds: [tee, jeans],
+      tags: [],
+      notes: '',
+      layout: { pieces: [piece(tee), piece(jeans)] },
+    });
+
+    const updated = await outfits.updateOutfit(created.id, { name: 'Look', itemIds: [tee, coat], tags: [], notes: '' });
+
+    expect(updated.layout).toEqual({ pieces: [piece(tee)] });
+  });
+
+  it('drops layout pieces that are not in the outfit when saving', async () => {
+    const { wardrobe, outfits } = setup();
+    const [tee, jeans] = await addItems(wardrobe, 'Tee', 'Jeans');
+    const created = await outfits.createOutfit({
+      name: 'Look',
+      itemIds: [tee],
+      tags: [],
+      notes: '',
+      layout: { pieces: [piece(tee), piece(jeans)] },
+    });
+    expect(created.layout).toEqual({ pieces: [piece(tee)] });
+  });
+
+  it('removes a deleted item from outfit layouts too', async () => {
+    const { wardrobe, outfits } = setup();
+    const [tee, jeans] = await addItems(wardrobe, 'Tee', 'Jeans');
+    const both = await outfits.createOutfit({
+      name: 'Both',
+      itemIds: [tee, jeans],
+      tags: [],
+      notes: '',
+      layout: { pieces: [piece(tee), piece(jeans)] },
+    });
+    const teeOnly = await outfits.createOutfit({
+      name: 'Tee only',
+      itemIds: [tee],
+      tags: [],
+      notes: '',
+      layout: { pieces: [piece(tee)] },
+    });
+
+    await wardrobe.deleteItem(tee);
+
+    expect((await outfits.getOutfit(both.id))?.layout).toEqual({ pieces: [piece(jeans)] });
+    expect((await outfits.getOutfit(teeOnly.id))?.layout).toBeNull();
+  });
+});
+
 describe('schema migration v1 → v2', () => {
   it('keeps existing v1 items and adds an empty outfits table', async () => {
     const name = freshName();

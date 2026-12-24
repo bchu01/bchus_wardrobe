@@ -53,7 +53,8 @@ export function OutfitEditorSheet({ outfit, wardrobe, onSaved, onClose }: Outfit
   const save = async () => {
     setSaving(true);
     setError(null);
-    const draft = { name, itemIds, tags: parseTags(tags), notes };
+    // Keep the collage arrangement for pieces that remain; newly added pieces are auto-placed when drawn.
+    const draft = { name, itemIds, tags: parseTags(tags), notes, layout: outfit?.layout };
     try {
       onSaved(outfit ? await repository.updateOutfit(outfit.id, draft) : await repository.createOutfit(draft));
     } catch (cause) {

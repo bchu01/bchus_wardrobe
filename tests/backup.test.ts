@@ -101,7 +101,64 @@ describe('backup round trip', () => {
   });
 });
 
+describe('collage layouts in backups', () => {
+  it('round-trips an outfit layout', async () => {
+    const source = await seeded();
+    const look = first(await source.outfits.listOutfits());
+    const layout = {
+      pieces: [
+        { itemId: source.tee.id, x: 0.3, y: 0.4, w: 0.5, z: 2 },
+        { itemId: source.shirt.id, x: 0.7, y: 0.6, w: 0.45, z: 1 },
+      ],
+    };
+    await source.outfits.updateOutfit(look.id, { ...look, layout });
+
+    const target = setup();
+    await restoreBackup(target.db, parseBackup(JSON.stringify(await createBackup(source.db))));
+
+    expect((await target.outfits.getOutfit(look.id))?.layout).toEqual(layout);
+  });
+
+  it('rejects damaged layouts', async () => {
+    const source = await seeded();
+    const look = first(await source.outfits.listOutfits());
+    const text = JSON.stringify(await createBackup(source.db));
+    const withLayout = (layout: unknown) => {
+      const json = JSON.parse(text) as { outfits: Record<string, unknown>[] };
+      first(json.outfits).layout = layout;
+      return JSON.stringify(json);
+    };
+    const good = { itemId: source.tee.id, x: 0.5, y: 0.5, w: 0.5, z: 0 };
+
+    expect(() => parseBackup(withLayout({ pieces: [good] }))).not.toThrow();
+    expect(parseBackup(withLayout(null)).outfits[0]?.layout).toBeNull();
+    for (const bad of [
+      'nope',
+      { pieces: 'nope' },
+      { pieces: [{ ...good, x: 2 }] },
+      { pieces: [{ ...good, w: 'big' }] },
+      { pieces: [{ ...good, z: 0.5 }] },
+      { pieces: [{ ...good, itemId: 'ghost' }] },
+      { pieces: [good, good] },
+    ]) {
+      expect(() => parseBackup(withLayout(bad)), JSON.stringify(bad)).toThrow(BackupValidationError);
+    }
+    expect(look.layout).toBeUndefined();
+  });
+});
+
 describe('older backups', () => {
+  it('accept outfits without a layout field', async () => {
+    const source = await seeded();
+    const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { outfits: Record<string, unknown>[] };
+    expect(json.outfits.every((o) => !('layout' in o))).toBe(true);
+    const parsed = parseBackup(JSON.stringify(json));
+    expect(first(parsed.outfits).layout).toBeUndefined();
+    const target = setup();
+    await restoreBackup(target.db, parsed);
+    expect(await target.outfits.listOutfits()).toEqual(await source.outfits.listOutfits());
+  });
+
   it('accept photos without a cutout field', async () => {
     const source = await seeded();
     const json = JSON.parse(JSON.stringify(await createBackup(source.db))) as { images: Record<string, unknown>[] };
