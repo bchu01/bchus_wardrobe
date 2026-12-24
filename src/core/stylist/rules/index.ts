@@ -16,6 +16,7 @@ import type {
   OccasionRule,
   ScoreWeights,
   StyleRules,
+  StyleAlbumRules,
   StyleSource,
   StyleWordRule,
 } from '../types';
@@ -283,6 +284,15 @@ function parseWeights(value: unknown, path: string): ScoreWeights {
   return weights;
 }
 
+function parseStyleAlbum(value: unknown, path: string): StyleAlbumRules {
+  const o = obj(value, path);
+  return {
+    colorStrength: num(o.colorStrength, `${path}.colorStrength`, 0, 1),
+    keywordFullShare: num(o.keywordFullShare, `${path}.keywordFullShare`, 0.01, 1),
+    keywordPickFactor: num(o.keywordPickFactor, `${path}.keywordPickFactor`, 1, 10),
+  };
+}
+
 function parseSource(value: unknown, path: string): StyleSource {
   const o = obj(value, path);
   const url = str(o.url, `${path}.url`);
@@ -339,6 +349,7 @@ export function parseStyleRules(value: unknown): StyleRules {
     categoryKeywords: parseCategoryKeywords(o.categoryKeywords, 'rules.categoryKeywords'),
     composition: parseComposition(o.composition, 'rules.composition'),
     weights: parseWeights(o.weights, 'rules.weights'),
+    styleAlbum: parseStyleAlbum(o.styleAlbum, 'rules.styleAlbum'),
     sources,
   };
 }

@@ -24,6 +24,10 @@ import { UnknownItemsError } from "../../core/storage/outfitRepository";
 import { countOutfitRatings } from "../../core/stylist/feedbackSignals";
 import { DEFAULT_RULES } from "../../core/stylist/rules";
 import { createRulesStylist } from "../../core/stylist/rulesStylist";
+import {
+  MY_STYLE_TAG,
+  suggestInMyStyle,
+} from "../../core/stylist/styleFormulas";
 import type {
   OccasionRule,
   StylistContext,
@@ -31,6 +35,7 @@ import type {
   StylistRequest,
   StylistResult,
 } from "../../core/stylist/types";
+import { albumSourceNote } from "../style-profile/albumCopy";
 import { useStyleProfile } from "../style-profile/hooks";
 import { MyStyleSheet } from "../style-profile/MyStyleSheet";
 import { ItemThumbnail } from "../wardrobe/ItemThumbnail";
@@ -42,6 +47,7 @@ import styles from "./Outfits.module.css";
 const SUGGESTION_COUNT = 3;
 const RECENT_LIMIT = 15;
 const FALLBACK_NAME = "Styled look";
+const MY_STYLE_NAME = "My style look";
 const EXAMPLES = [
   "Dinner",
   "Office",
@@ -60,6 +66,8 @@ interface StyleMeSheetProps {
 
 interface Card {
   key: string;
+  /** A style-album formula name ("Relaxed tailoring"), or null for a numbered look. */
+  title: string | null;
   itemIds: ItemId[];
   reasons: string[];
   rating: "up" | "down" | null;
@@ -72,6 +80,8 @@ interface Card {
 
 /** The request the current cards came from, reused for Replace, Regenerate and feedback. */
 interface LastRequest {
+  /** "prompt" = typed request; "my-style" = In my style (no prompt, driven by the profile). */
+  mode: "prompt" | "my-style";
   prompt: string;
   anchorItemIds: ItemId[];
   occasionId: string | null;
@@ -192,6 +202,7 @@ export function StyleMeSheet({
 
     const occasionId = result.constraints.occasionId;
     setLast({
+      mode: "prompt",
       prompt: request.prompt,
       anchorItemIds: ownedAnchors,
       occasionId,
@@ -211,6 +222,7 @@ export function StyleMeSheet({
       .filter((s) => s.itemIds.length > 0)
       .map<Card>((s) => ({
         key: nextCardKey(),
+        title: null,
         itemIds: s.itemIds,
         reasons: s.reasons.slice(0, 3),
         rating: null,
@@ -234,6 +246,74 @@ export function StyleMeSheet({
     );
   };
 
+  /** "In my style": looks from the style album's formulas, then profile-weighted suggestions. */
+  const suggestMyStyle = async (recentSets: readonly ItemId[][]) => {
+    const batch = ++batchRef.current;
+    setStatus({ kind: "loading" });
+    setSaveError(null);
+    // Let "Styling…" render before the synchronous stylist runs.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (batch !== batchRef.current) return;
+    let result: ReturnType<typeof suggestInMyStyle>;
+    try {
+      result = suggestInMyStyle(
+        DEFAULT_RULES,
+        context(recentSets),
+        Math.random,
+        SUGGESTION_COUNT,
+      );
+    } catch (cause) {
+      console.error("In my style suggestion failed", cause);
+      setStatus({
+        kind: "error",
+        message: "Something went wrong while styling. Please try again.",
+      });
+      return;
+    }
+    setLast({
+      mode: "my-style",
+      prompt: "",
+      anchorItemIds: [],
+      occasionId: null,
+    });
+    setName("");
+    if (!result.ok) {
+      setCards([]);
+      setNotes([]);
+      setStatus({ kind: "error", message: result.message });
+      return;
+    }
+    const next = result.looks
+      .map((look) => ({
+        ...look,
+        itemIds: look.itemIds.filter((id) => itemsById.has(id)),
+      }))
+      .filter((look) => look.itemIds.length > 0)
+      .map<Card>((look) => ({
+        key: nextCardKey(),
+        title: look.title,
+        itemIds: look.itemIds,
+        reasons: look.reasons.slice(0, 3),
+        rating: null,
+        rejected: [],
+        replacing: null,
+        message: null,
+      }));
+    setCards(next);
+    setNotes(result.notes);
+    setStatus(
+      next.length > 0
+        ? {
+            kind: "done",
+            message: `${next.length} ${next.length === 1 ? "look" : "looks"} in your style ready.`,
+          }
+        : {
+            kind: "error",
+            message: "I couldn’t put a look together in your style yet.",
+          },
+    );
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void suggest(prompt, recent);
@@ -244,7 +324,8 @@ export function StyleMeSheet({
       -RECENT_LIMIT,
     );
     setRecent(nextRecent);
-    void suggest(last?.prompt ?? prompt, nextRecent);
+    if (last?.mode === "my-style") void suggestMyStyle(nextRecent);
+    else void suggest(last?.prompt ?? prompt, nextRecent);
   };
 
   const updateCard = (key: string, change: (card: Card) => Card) =>
@@ -258,7 +339,8 @@ export function StyleMeSheet({
       await feedbackRepository.addFeedback({
         itemIds: card.itemIds,
         rating,
-        prompt: last?.prompt ?? "",
+        prompt:
+          last?.mode === "my-style" ? "in my style" : (last?.prompt ?? ""),
       });
       await loadFeedback();
     } catch (cause) {
@@ -319,12 +401,28 @@ export function StyleMeSheet({
     setSavingKey(card.key);
     setSaveError(null);
     const occasionId = last?.occasionId ?? null;
+    const myStyle = last?.mode === "my-style";
+    const tags = myStyle
+      ? ["styled", MY_STYLE_TAG]
+      : occasionId
+        ? ["styled", occasionId]
+        : ["styled"];
+    const notes = myStyle
+      ? card.title
+        ? `In my style: the “${card.title}” formula from your style album.`
+        : "Styled in my style."
+      : last?.prompt
+        ? `Styled for “${last.prompt}”.`
+        : "";
     try {
       const outfit = await outfitRepository.createOutfit({
-        name: name.trim() || FALLBACK_NAME,
+        name:
+          name.trim() ||
+          card.title ||
+          (myStyle ? MY_STYLE_NAME : FALLBACK_NAME),
         itemIds: card.itemIds.filter((id) => itemsById.has(id)),
-        tags: occasionId ? ["styled", occasionId] : ["styled"],
-        notes: last?.prompt ? `Styled for “${last.prompt}”.` : "",
+        tags,
+        notes,
       });
       onSaved(outfit);
     } catch (cause) {
@@ -370,6 +468,32 @@ export function StyleMeSheet({
             My style
           </Button>
         </div>
+        {stylistProfile && (
+          <section
+            className={styles.myStyleMode}
+            aria-labelledby="style-me-in-my-style"
+          >
+            <h3 id="style-me-in-my-style" className={wardrobeStyles.label}>
+              In my style
+            </h3>
+            <p className={styles.note}>
+              {stylistProfile.ai
+                ? `Looks built from your style album’s outfit formulas and your own pieces. ${albumSourceNote(stylistProfile.ai)}`
+                : "Looks built from your style survey and inspiration photos. Run the style album analysis in My style for outfit formulas."}
+            </p>
+            <Button
+              block
+              variant="secondary"
+              disabled={loading}
+              onClick={() => {
+                setRecent([]);
+                void suggestMyStyle([]);
+              }}
+            >
+              Style me in my style
+            </Button>
+          </section>
+        )}
         {outfitRatingCount > 0 && (
           <p className={styles.note}>
             Using your {outfitRatingCount} outfit{" "}
@@ -545,7 +669,11 @@ export function StyleMeSheet({
                 className={wardrobeStyles.input}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={FALLBACK_NAME}
+                placeholder={
+                  last?.mode === "my-style"
+                    ? "Formula name or “My style look”"
+                    : FALLBACK_NAME
+                }
                 autoComplete="off"
                 enterKeyHint="done"
               />
@@ -560,7 +688,9 @@ export function StyleMeSheet({
                     className={styles.suggestionCard}
                     data-rejected={card.rating === "down" ? "true" : undefined}
                   >
-                    <h3 className={styles.suggestionTitle}>Look {index + 1}</h3>
+                    <h3 className={styles.suggestionTitle}>
+                      {card.title ?? `Look ${index + 1}`}
+                    </h3>
                     <div className={styles.suggestionBody}>
                       <OutfitCollage pieces={pieces} />
                       {card.reasons.length > 0 && (

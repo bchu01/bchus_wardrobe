@@ -25,6 +25,7 @@ import {
 import { Sheet } from '../../components/Sheet';
 import { OutfitCollage } from '../outfits/OutfitCollage';
 import { resolvePieces, useOutfits } from '../outfits/hooks';
+import { albumSourceNote } from '../style-profile/albumCopy';
 import { useStyleProfile } from '../style-profile/hooks';
 import { useWardrobeItems } from '../wardrobe/hooks';
 import wardrobeStyles from '../wardrobe/Wardrobe.module.css';
@@ -261,7 +262,14 @@ export function PlanWeekSheet({ days, plans, onClose, onSaved }: PlanWeekSheetPr
       }
     >
       <div className={styles.body}>
-        <p className={styles.disclosure}>Looks are styled on this device from your own wardrobe.</p>
+        <p className={styles.disclosure}>
+          Looks are styled on this device from your own wardrobe
+          {stylistProfile?.ai
+            ? `, leaning to your style album. ${albumSourceNote(stylistProfile.ai)}`
+            : stylistProfile
+              ? ', leaning to your style profile.'
+              : '.'}
+        </p>
 
         {!ready && !loadFailed && <p className={styles.muted}>Loading your wardrobe…</p>}
         {loadFailed && (

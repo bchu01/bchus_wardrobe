@@ -2,11 +2,15 @@ import { useMemo, useState } from 'react';
 import { Button } from '../../components/Button';
 import { CATEGORY_LABELS, swatchFor, type Category, type ClothingItem } from '../../core/models/clothing';
 import { pluralize } from '../../core/utils/format';
+import { albumShoppingList, rerankGapsForProfile, type AlbumShoppingItem } from '../../core/services/styleShopping';
 import { findWardrobeGaps, type GapSuggestion, type WardrobeGaps } from '../../core/services/wardrobeGaps';
 import { computeInsights, MISSING_KEY, percentOf, type BreakdownRow, type ItemUsage } from '../../core/services/wardrobeInsights';
 import { DEFAULT_RULES } from '../../core/stylist/rules';
 import { DEFAULT_STAPLES } from '../../core/stylist/rules/staples';
+import { prepareProfile } from '../../core/stylist/scoring';
+import type { StylistProfile } from '../../core/stylist/types';
 import { useOutfits } from '../outfits/hooks';
+import { albumSourceNote, analysisDate } from '../style-profile/albumCopy';
 import { useStyleProfile } from '../style-profile/hooks';
 import { MyStyleSheet } from '../style-profile/MyStyleSheet';
 import { ItemThumbnail } from '../wardrobe/ItemThumbnail';
@@ -18,6 +22,8 @@ import styles from './Insights.module.css';
 const UNUSED_PREVIEW = 8;
 /** How many "pieces to buy next" to show. */
 const GAP_SUGGESTIONS = 5;
+/** Extra staples considered when re-ranking for the user's style, so a good fit can move into view. */
+const GAP_RERANK_POOL = 3;
 
 function isCssColor(value: string): boolean {
   return typeof CSS !== 'undefined' && CSS.supports('color', value);
@@ -32,12 +38,20 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
     () => (items.status === 'ready' && outfits.status === 'ready' ? computeInsights(items.data, outfits.data) : null),
     [items, outfits],
   );
-  const gaps = useMemo(
-    () =>
-      items.status === 'ready' && outfits.status === 'ready' && items.data.length > 0
-        ? findWardrobeGaps(items.data, outfits.data, DEFAULT_RULES, DEFAULT_STAPLES, { limit: GAP_SUGGESTIONS })
-        : null,
-    [items, outfits],
+  const { stylistProfile } = useStyleProfile();
+  const gaps = useMemo((): WardrobeGaps | null => {
+    if (items.status !== 'ready' || outfits.status !== 'ready' || items.data.length === 0) return null;
+    const profile = prepareProfile(stylistProfile, DEFAULT_RULES);
+    if (!profile) return findWardrobeGaps(items.data, outfits.data, DEFAULT_RULES, DEFAULT_STAPLES, { limit: GAP_SUGGESTIONS });
+    // With a style profile, look at a few more staples and favor ones in the user's colors / album keywords.
+    const found = findWardrobeGaps(items.data, outfits.data, DEFAULT_RULES, DEFAULT_STAPLES, {
+      limit: GAP_SUGGESTIONS + GAP_RERANK_POOL,
+    });
+    return { ...found, suggestions: rerankGapsForProfile(found.suggestions, profile).slice(0, GAP_SUGGESTIONS) };
+  }, [items, outfits, stylistProfile]);
+  const albumPicks = useMemo(
+    () => (items.status === 'ready' ? albumShoppingList(stylistProfile?.ai ?? null, items.data, DEFAULT_RULES) : []),
+    [items, stylistProfile],
   );
   const failed = items.status === 'error' || outfits.status === 'error';
   const [myStyleOpen, setMyStyleOpen] = useState(false);
@@ -90,9 +104,9 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
             />
           </dl>
 
-          <MyStyleCard onOpen={() => setMyStyleOpen(true)} />
+          <MyStyleCard stylistProfile={stylistProfile} onOpen={() => setMyStyleOpen(true)} />
           <Breakdown title="Categories" rows={insights.byCategory} />
-          {gaps && <PiecesToBuy gaps={gaps} />}
+          {gaps && <PiecesToBuy gaps={gaps} albumPicks={albumPicks} stylistProfile={stylistProfile} />}
           <Breakdown
             title="Colors"
             note="Pieces with several colors count once per color."
@@ -114,15 +128,16 @@ export function InsightsScreen({ onGoToWardrobe }: { onGoToWardrobe: () => void 
 }
 
 /** Entry point to "My style": a one-line status and a button. */
-function MyStyleCard({ onOpen }: { onOpen: () => void }) {
-  const { stylistProfile } = useStyleProfile();
+function MyStyleCard({ stylistProfile, onOpen }: { stylistProfile: StylistProfile | null; onOpen: () => void }) {
   return (
     <section className={styles.card} aria-labelledby="insights-my-style">
       <h2 id="insights-my-style" className={styles.cardTitle}>
         My style
       </h2>
       <p className={styles.note}>
-        {stylistProfile
+        {stylistProfile?.ai
+          ? `The stylist is using your style profile and your last style album analysis (${analysisDate(stylistProfile.ai)}).`
+          : stylistProfile
           ? 'The stylist is using your style profile.'
           : 'Take a quick picture survey or add inspiration photos so suggestions fit your taste.'}
       </p>
@@ -198,14 +213,39 @@ function emptyCategoriesText(categories: readonly Category[]): string {
 }
 
 /** Missing staples that would unlock the most new outfits. Informational only: no shopping links. */
-function PiecesToBuy({ gaps }: { gaps: WardrobeGaps }) {
-  if (gaps.suggestions.length === 0 && gaps.emptyCategories.length === 0) return null;
+interface PiecesToBuyProps {
+  gaps: WardrobeGaps;
+  albumPicks: readonly AlbumShoppingItem[];
+  stylistProfile: StylistProfile | null;
+}
+
+function PiecesToBuy({ gaps, albumPicks, stylistProfile }: PiecesToBuyProps) {
+  if (gaps.suggestions.length === 0 && gaps.emptyCategories.length === 0 && albumPicks.length === 0) return null;
+  const ai = stylistProfile?.ai ?? null;
   return (
     <section className={styles.card} aria-labelledby="insights-pieces-to-buy">
       <h2 id="insights-pieces-to-buy" className={styles.cardTitle}>
         Pieces to buy next
       </h2>
-      <p className={styles.note}>Based on your wardrobe and the built-in style rules. Nothing is sent anywhere.</p>
+      {ai && albumPicks.length > 0 && (
+        <section aria-labelledby="insights-album-picks" className={styles.albumPicks}>
+          <h3 id="insights-album-picks" className={styles.subTitle}>
+            From your style album
+          </h3>
+          <p className={styles.note}>{albumSourceNote(ai)} Pieces you already own in that color are left out.</p>
+          <ul className={styles.gaps}>
+            {albumPicks.map((pick, index) => (
+              <AlbumPickRow key={`${pick.suggestion.name}-${index}`} pick={pick} />
+            ))}
+          </ul>
+          <h3 className={styles.subTitle}>Versatile staples</h3>
+        </section>
+      )}
+      <p className={styles.note}>
+        {stylistProfile
+          ? 'Based on your wardrobe and the built-in style rules, leaning to your style. Nothing is sent anywhere.'
+          : 'Based on your wardrobe and the built-in style rules. Nothing is sent anywhere.'}
+      </p>
       {gaps.emptyCategories.length > 0 && <p className={styles.gapAlert}>{emptyCategoriesText(gaps.emptyCategories)}</p>}
       {gaps.suggestions.length === 0 ? (
         <p className={styles.note}>Your wardrobe already covers the staples we know about.</p>
@@ -217,6 +257,40 @@ function PiecesToBuy({ gaps }: { gaps: WardrobeGaps }) {
         </ul>
       )}
     </section>
+  );
+}
+
+function AlbumPickRow({ pick }: { pick: AlbumShoppingItem }) {
+  const { suggestion, color, category, pairsWith } = pick;
+  const swatch = color ? swatchFor(color, isCssColor) : null;
+  return (
+    <li className={styles.gap}>
+      <div className={styles.gapHeader}>
+        <span className={styles.gapLabel}>
+          {color && (
+            <span className={styles.gapSwatches} aria-hidden="true">
+              <span
+                className={styles.swatch}
+                style={swatch ? { background: swatch } : undefined}
+                data-unknown={swatch ? undefined : 'true'}
+              />
+            </span>
+          )}
+          {suggestion.name}
+        </span>
+        {category && <span className={styles.gapBadge}>{CATEGORY_LABELS[category]}</span>}
+      </div>
+      {suggestion.reason && <p className={styles.gapReason}>{suggestion.reason}</p>}
+      {pairsWith.length > 0 && (
+        <ul className={styles.gapPairs} aria-label={`Pairs with ${pairsWith.map((i) => i.name || 'Untitled').join(', ')}`}>
+          {pairsWith.map((item) => (
+            <li key={item.id} className={styles.gapThumb}>
+              <ItemThumbnail imageId={item.imageId} alt={item.name || 'Clothing'} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

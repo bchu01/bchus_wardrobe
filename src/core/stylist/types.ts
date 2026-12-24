@@ -8,7 +8,7 @@
  */
 import type { Category, ClothingItem, ItemId, Season } from '../models/clothing';
 import type { Outfit } from '../models/outfit';
-import type { PaletteColor, StyleProfile } from '../models/styleProfile';
+import type { AiStyleAnalysis, PaletteColor, StyleProfile } from '../models/styleProfile';
 
 /** 0 = lounge/athletic, 1 = casual, 2 = smart casual, 3 = formal. */
 export type Formality = 0 | 1 | 2 | 3;
@@ -120,6 +120,19 @@ export interface ScoreWeights {
   profile: number;
 }
 
+/**
+ * How the last AI analysis of the style album ("My style") steers the offline stylist. Album
+ * signals are deliberately a little weaker than what the user said in the survey.
+ */
+export interface StyleAlbumRules {
+  /** An album color's pull relative to a survey favorite color (1 = as strong). */
+  colorStrength: number;
+  /** Share of a look's pieces matching an album keyword at which the keyword signal is full. */
+  keywordFullShare: number;
+  /** Pick-weight multiplier for pieces matching an album keyword when sampling looks. */
+  keywordPickFactor: number;
+}
+
 export interface StyleSource {
   title: string;
   url: string;
@@ -142,6 +155,7 @@ export interface StyleRules {
   categoryKeywords: Partial<Record<Category, string[]>>;
   composition: CompositionRules;
   weights: ScoreWeights;
+  styleAlbum: StyleAlbumRules;
   /** Where the practices came from (summarised in our own words). */
   sources: StyleSource[];
 }
@@ -201,6 +215,8 @@ export interface StylistProfile {
   profile: StyleProfile | null;
   /** Combined palette of the inspiration photos (inspirationPalette), largest share first. */
   palette: readonly PaletteColor[];
+  /** The last one-time AI analysis of the style album, or null when it was never run. */
+  ai: AiStyleAnalysis | null;
 }
 
 export interface Suggestion {

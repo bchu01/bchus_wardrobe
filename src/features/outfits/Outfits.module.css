@@ -743,3 +743,16 @@
   font-size: 13px;
   color: var(--color-text-muted);
 }
+
+/* "In my style" entry in Style me. */
+.myStyleMode {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.myStyleMode > h3 {
+  margin: 0;
+}

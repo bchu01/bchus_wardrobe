@@ -418,8 +418,28 @@ export interface PreparedProfile {
   avoid: ReadonlySet<string>;
   /** Inspiration palette share per canonical color (avoided colors removed). */
   palette: ReadonlyMap<string, number>;
+  /** Survey aesthetics plus the style album's (de-duplicated, survey first). */
   styleWords: readonly StyleWordRule[];
+  /** The survey's usual formality, else the style album's. */
   formalityLean: Formality | null;
+  /** Colors from the last style-album analysis (canonical; avoided and survey favorites removed). */
+  albumColors: ReadonlySet<string>;
+  /** Garment / silhouette / fabric keywords from the last style-album analysis (lowercase). */
+  albumKeywords: readonly string[];
+  /** An album color's pull relative to a favorite (rules.styleAlbum.colorStrength). */
+  albumColorStrength: number;
+  /** rules.styleAlbum.keywordFullShare. */
+  albumKeywordFullShare: number;
+}
+
+/** Album keywords an item matches (a phrase, or failing that its last word, e.g. "brown loafers" → "loafers"). */
+export function albumKeywordsMatched(words: readonly string[], keywords: readonly string[]): string[] {
+  return keywords.filter((keyword) => {
+    if (itemMatches(words, keyword)) return true;
+    const tokens = tokenize(keyword);
+    const last = tokens[tokens.length - 1];
+    return tokens.length > 1 && last !== undefined && last.length > 2 && itemMatches(words, last);
+  });
 }
 
 /** Canonicalises the profile against the rules; null when it says nothing. */
@@ -436,15 +456,50 @@ export function prepareProfile(input: StylistProfile | null | undefined, rules: 
     if (!name || avoid.has(name) || !(color.share > 0)) continue;
     palette.set(name, (palette.get(name) ?? 0) + color.share);
   }
-  const styleWords = (profile?.styleWords ?? []).flatMap((id) => {
+  const ai = input.ai;
+  const styleWordIds = [...new Set([...(profile?.styleWords ?? []), ...(ai?.styleWords ?? [])])];
+  const styleWords = styleWordIds.flatMap((id) => {
     const rule = rules.styleWords.find((s) => s.id === id);
     return rule ? [rule] : [];
   });
-  const formalityLean = profile?.formalityLean ?? null;
-  if (favorites.size === 0 && avoid.size === 0 && palette.size === 0 && styleWords.length === 0 && formalityLean === null) {
+  const formalityLean = profile?.formalityLean ?? ai?.formalityLean ?? null;
+  const albumColors = new Set(
+    (ai?.colors ?? []).map((c) => canonicalColor(rules, c)).filter((c) => c && !avoid.has(c) && !favorites.has(c)),
+  );
+  const albumKeywords = [
+    ...new Set((ai?.keywords ?? []).map((k) => k.toLowerCase().trim()).filter((k) => tokenize(k).length > 0)),
+  ];
+  if (
+    favorites.size === 0 &&
+    avoid.size === 0 &&
+    palette.size === 0 &&
+    styleWords.length === 0 &&
+    formalityLean === null &&
+    albumColors.size === 0 &&
+    albumKeywords.length === 0
+  ) {
     return null;
   }
-  return { favorites, avoid, palette, styleWords, formalityLean };
+  return {
+    favorites,
+    avoid,
+    palette,
+    styleWords,
+    formalityLean,
+    albumColors,
+    albumKeywords,
+    albumColorStrength: rules.styleAlbum.colorStrength,
+    albumKeywordFullShare: rules.styleAlbum.keywordFullShare,
+  };
+}
+
+/** How much the profile likes a (non-avoided) canonical color, 0–1. */
+export function profileColorAffinity(profile: PreparedProfile, color: string): number {
+  if (profile.avoid.has(color)) return 0;
+  if (profile.favorites.has(color)) return 1;
+  const fromPalette = Math.min(1, (profile.palette.get(color) ?? 0) / PALETTE_FULL_SHARE);
+  const fromAlbum = profile.albumColors.has(color) ? profile.albumColorStrength : 0;
+  return Math.max(fromPalette, fromAlbum);
 }
 
 export interface PrepareOptions {
@@ -765,15 +820,15 @@ export function scoreOutfit(
     const liked = lookColors.filter(
       (c) => !avoided.includes(c) && (profile.favorites.has(c) || (profile.palette.get(c) ?? 0) >= PALETTE_REASON_SHARE),
     );
-    const hasColorTaste = profile.favorites.size > 0 || profile.avoid.size > 0 || profile.palette.size > 0;
+    const albumLiked = lookColors.filter((c) => !avoided.includes(c) && !liked.includes(c) && profile.albumColors.has(c));
+    const hasColorTaste =
+      profile.favorites.size > 0 || profile.avoid.size > 0 || profile.palette.size > 0 || profile.albumColors.size > 0;
     if (hasColorTaste && lookColors.length > 0) {
       if (avoided.length > 0) {
         parts.push(0);
         profileFactor = AVOIDED_COLOR_FACTOR;
       } else {
-        const affinity = mean(
-          lookColors.map((c) => (profile.favorites.has(c) ? 1 : Math.min(1, (profile.palette.get(c) ?? 0) / PALETTE_FULL_SHARE))),
-        );
+        const affinity = mean(lookColors.map((c) => profileColorAffinity(profile, c)));
         parts.push(0.4 + 0.6 * affinity);
       }
     }
@@ -785,15 +840,34 @@ export function scoreOutfit(
       }
       if (bestStyle) parts.push(bestStyle.fit);
     }
+    // Style-album keywords (wide-leg, linen, loafers…): share of pieces that match one.
+    const albumMatched: string[] = [];
+    if (profile.albumKeywords.length > 0) {
+      let matchingPieces = 0;
+      for (const info of infos) {
+        const matched = albumKeywordsMatched(info.words, profile.albumKeywords);
+        if (matched.length > 0) matchingPieces += 1;
+        for (const keyword of matched) if (!albumMatched.includes(keyword)) albumMatched.push(keyword);
+      }
+      const share = infos.length > 0 ? matchingPieces / infos.length : 0;
+      parts.push(0.3 + 0.7 * Math.min(1, share / profile.albumKeywordFullShare));
+    }
     if (profile.formalityLean !== null && !constraints.formality && !occasion) {
       const level = lookFormality(items.map((item, i) => ({ formality: infos[i]?.formality ?? 1, category: item.category })));
       if (level !== null) parts.push(LEAN_FIT[Math.abs(level - profile.formalityLean)] ?? 0);
     }
     if (parts.length > 0) components.profile = mean(parts);
-    if (avoided.length === 0 && liked.length > 0) {
-      reasons.push({ text: `Matches your style: ${listWords(liked.slice(0, 2))}`, strength: 0.72 });
-    } else if (avoided.length === 0 && bestStyle && bestStyle.fit >= 0.8) {
-      reasons.push({ text: `Fits your ${bestStyle.rule.label.toLowerCase()} style`, strength: 0.68 });
+    // At most one profile reason.
+    if (avoided.length === 0) {
+      if (albumMatched.length > 0) {
+        reasons.push({ text: `Matches your style album: ${listWords(albumMatched.slice(0, 2))}`, strength: 0.72 });
+      } else if (liked.length > 0) {
+        reasons.push({ text: `Matches your style: ${listWords(liked.slice(0, 2))}`, strength: 0.72 });
+      } else if (albumLiked.length > 0) {
+        reasons.push({ text: `Matches your style album: ${listWords(albumLiked.slice(0, 2))}`, strength: 0.7 });
+      } else if (bestStyle && bestStyle.fit >= 0.8) {
+        reasons.push({ text: `Fits your ${bestStyle.rule.label.toLowerCase()} style`, strength: 0.68 });
+      }
     }
   }
 

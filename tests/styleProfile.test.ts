@@ -16,6 +16,7 @@ const NOW = '2026-12-24T00:00:00.000Z';
 const profileOf = (overrides: Partial<StyleProfile>): StylistProfile => ({
   profile: { ...emptyStyleProfile(NOW), ...overrides },
   palette: [],
+  ai: null,
 });
 
 describe('normalizeStyleProfile', () => {
@@ -137,7 +138,7 @@ describe('inspirationPalette', () => {
     expect(buildStylistProfile(null, [])).toBeNull();
     expect(buildStylistProfile(emptyStyleProfile(NOW), [])).toBeNull();
     const fromPhotos = buildStylistProfile(null, [{ colors: [{ name: 'navy', share: 1 }] }]);
-    expect(fromPhotos).toEqual({ profile: null, palette: [{ name: 'navy', share: 1 }] });
+    expect(fromPhotos).toEqual({ profile: null, palette: [{ name: 'navy', share: 1 }], ai: null });
   });
 });
 
@@ -201,7 +202,7 @@ describe('style profile in scoring', () => {
   });
 
   it('boosts inspiration palette colors', () => {
-    const palette: StylistProfile = { profile: null, palette: [{ name: 'blue', share: 0.5 }, { name: 'white', share: 0.5 }] };
+    const palette: StylistProfile = { profile: null, palette: [{ name: 'blue', share: 0.5 }, { name: 'white', share: 0.5 }], ai: null };
     const ctx = makeContext(list, { profile: palette });
     const fits = scoreOutfit(casual, constraintsOf(), rules, ctx);
     const other = scoreOutfit(neutral, constraintsOf(), rules, ctx);
