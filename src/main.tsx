@@ -6,9 +6,12 @@ import { createBackup, restoreBackup } from './core/storage/backup';
 import { WardrobeDatabase } from './core/storage/database';
 import { DexieOutfitRepository } from './core/storage/outfitRepository';
 import { DexiePlanRepository } from './core/storage/planRepository';
+import { DexieSettingsRepository } from './core/storage/settingsRepository';
 import { DexieStyleProfileRepository } from './core/storage/styleProfileRepository';
 import { DexieStylistFeedbackRepository } from './core/storage/stylistFeedbackRepository';
 import { DexieWardrobeRepository } from './core/storage/wardrobeRepository';
+import { createAnthropicStyleAnalysisClient } from './core/styleAnalysis/anthropicClient';
+import { encodePhotoForAnalysis } from './core/styleAnalysis/photoEncoding';
 import { DEFAULT_RULES } from './core/stylist/rules';
 import './core/design-system/global.css';
 
@@ -22,6 +25,9 @@ const repositories: Repositories = {
     knownColors: new Set(DEFAULT_RULES.colors.map((c) => c.name)),
     knownStyleWords: new Set(DEFAULT_RULES.styleWords.map((s) => s.id)),
   }),
+  settings: new DexieSettingsRepository(db),
+  // Online only when the user starts an analysis; the SDK itself loads lazily inside the client.
+  styleAnalysis: { createClient: createAnthropicStyleAnalysisClient, encodePhoto: encodePhotoForAnalysis },
   backup: {
     exportBackup: () => createBackup(db),
     restoreBackup: (backup) => restoreBackup(db, backup),

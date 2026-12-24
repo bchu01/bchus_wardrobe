@@ -131,7 +131,7 @@ describe('schema migration v4 → v5', () => {
     expect(await db.plans.get('2026-12-24')).toMatchObject({ itemIds: ['tee'] });
     expect(await db.styleProfile.count()).toBe(0);
     expect(await db.inspiration.count()).toBe(0);
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
   });
 });
 

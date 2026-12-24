@@ -16,6 +16,8 @@ import {
 import type { LayoutPiece, Outfit, OutfitLayout } from '../models/outfit';
 import { isDateKey, MAX_PLAN_NOTE_LENGTH, withPlanDefaults, type DayPlan } from '../models/plan';
 import {
+  cleanAiStyleAnalysis,
+  isAiStyleAnalysis,
   isStyleFormality,
   MAX_INSPIRATION_PHOTOS,
   MAX_PROFILE_COLORS,
@@ -27,6 +29,7 @@ import {
   type StyleProfile,
 } from '../models/styleProfile';
 import type { StylistFeedback } from '../stylist/types';
+import { blobToBase64 } from '../utils/base64';
 import type { WardrobeDatabase } from './database';
 
 /**
@@ -139,6 +142,8 @@ export async function createBackup(db: WardrobeDatabase, now: () => Date = () =>
           avoidColors: styleProfile.avoidColors,
           styleWords: styleProfile.styleWords,
           formalityLean: styleProfile.formalityLean,
+          // Optional AI album analysis; item ids deleted since the analysis are left out so the backup stays valid.
+          ...(styleProfile.ai ? { ai: cleanAiStyleAnalysis(styleProfile.ai, { knownItemIds: new Set(items.map((i) => i.id)) }) } : {}),
           updatedAt: styleProfile.updatedAt,
         }
       : null,
@@ -196,13 +201,7 @@ async function encodeImage(image: StoredImage): Promise<BackupImage> {
 }
 
 async function encodeBlob(blob: Blob): Promise<EncodedBlob> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = '';
-  const chunk = 0x8000; // avoid call-stack limits on large photos
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return { type: blob.type, base64: btoa(binary) };
+  return { type: blob.type, base64: await blobToBase64(blob) };
 }
 
 function decodeBlob(encoded: EncodedBlob, label: string): Blob {
@@ -258,7 +257,8 @@ export function parseBackup(text: string): BackupFile {
   const outfits = data.outfits.map((v, i) => checkOutfit(v, i));
   const stylistFeedback = (data.stylistFeedback ?? []).map((v: unknown, i: number) => checkFeedback(v, i));
   const plans = (data.plans ?? []).map((v: unknown, i: number) => checkPlan(v, i));
-  const styleProfile = data.styleProfile === undefined || data.styleProfile === null ? null : checkStyleProfile(data.styleProfile);
+  const styleProfile =
+    data.styleProfile === undefined || data.styleProfile === null ? null : checkStyleProfile(data.styleProfile, itemIds);
   const inspiration = (data.inspiration ?? []).map((v: unknown, i: number) => checkInspiration(v, i));
   if (inspiration.length > MAX_INSPIRATION_PHOTOS) throw new BackupValidationError('This backup has too many inspiration photos.');
 
@@ -496,10 +496,10 @@ function checkPlan(value: unknown, index: number): DayPlan {
   return { date, outfitId, itemIds, note, updatedAt };
 }
 
-function checkStyleProfile(value: unknown): StyleProfile {
+function checkStyleProfile(value: unknown, itemIds: ReadonlySet<string>): StyleProfile {
   const where = 'style profile';
   if (!isRecord(value)) throw invalid(where);
-  const { favoriteColors, avoidColors, styleWords, formalityLean, updatedAt } = value;
+  const { favoriteColors, avoidColors, styleWords, formalityLean, ai, updatedAt } = value;
   if (
     !isStringArray(favoriteColors) ||
     favoriteColors.length > MAX_PROFILE_COLORS ||
@@ -508,11 +508,20 @@ function checkStyleProfile(value: unknown): StyleProfile {
     !isStringArray(styleWords) ||
     styleWords.length > MAX_PROFILE_STYLE_WORDS ||
     !(formalityLean === null || isStyleFormality(formalityLean)) ||
+    // Optional: absent in backups made before the AI album analysis existed.
+    !(ai === undefined || ai === null || isAiStyleAnalysis(ai)) ||
     !isString(updatedAt)
   ) {
     throw invalid(where);
   }
-  return normalizeStyleProfile({ favoriteColors, avoidColors, styleWords, formalityLean }, updatedAt);
+  if (ai) {
+    const referenced = [...ai.formulas.flatMap((f) => f.ownedItemIds), ...ai.shoppingList.flatMap((s) => s.pairsWithItemIds)];
+    if (referenced.some((id) => !itemIds.has(id))) throw invalid(where);
+  }
+  return normalizeStyleProfile(
+    { favoriteColors, avoidColors, styleWords, formalityLean, ...(ai === undefined ? {} : { ai }) },
+    updatedAt,
+  );
 }
 
 function checkInspiration(value: unknown, index: number): BackupInspiration {

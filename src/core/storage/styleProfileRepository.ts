@@ -1,5 +1,6 @@
 import { liveQuery, type Subscription } from 'dexie';
 import {
+  isAiStyleAnalysis,
   isStyleFormality,
   MAX_INSPIRATION_PHOTOS,
   normalizeStyleProfile,
@@ -42,7 +43,10 @@ export class InspirationLimitError extends Error {
 export interface StyleProfileRepository {
   getProfile(): Promise<StyleProfile | null>;
   observeProfile(onChange: (profile: StyleProfile | null) => void, onError: (error: unknown) => void): Subscription;
-  /** Normalises (see normalizeStyleProfile) and replaces the profile. */
+  /**
+   * Normalises (see normalizeStyleProfile) and replaces the profile. `ai` replaces the stored AI analysis when given
+   * (null removes it); when omitted, the stored analysis is kept, so retaking the survey never loses it.
+   */
   saveProfile(input: StyleProfileInput): Promise<StyleProfile>;
   /** Newest first. */
   listInspiration(): Promise<InspirationPhoto[]>;
@@ -80,13 +84,21 @@ export class DexieStyleProfileRepository implements StyleProfileRepository {
       !Array.isArray(input.favoriteColors) ||
       !Array.isArray(input.avoidColors) ||
       !Array.isArray(input.styleWords) ||
-      !(input.formalityLean === null || isStyleFormality(input.formalityLean))
+      !(input.formalityLean === null || isStyleFormality(input.formalityLean)) ||
+      !(input.ai === undefined || input.ai === null || isAiStyleAnalysis(input.ai))
     ) {
       throw new InvalidStyleProfileError('The style profile is not valid.');
     }
-    const profile = normalizeStyleProfile(input, this.now().toISOString(), this.options);
-    await this.db.styleProfile.put({ ...profile, key: STYLE_PROFILE_KEY });
-    return profile;
+    return this.db.transaction('rw', this.db.styleProfile, async () => {
+      const ai = input.ai === undefined ? (await this.db.styleProfile.get(STYLE_PROFILE_KEY))?.ai : input.ai;
+      const profile = normalizeStyleProfile(
+        { ...input, ...(ai === undefined ? {} : { ai }) },
+        this.now().toISOString(),
+        this.options,
+      );
+      await this.db.styleProfile.put({ ...profile, key: STYLE_PROFILE_KEY });
+      return profile;
+    });
   }
 
   listInspiration(): Promise<InspirationPhoto[]> {
@@ -137,6 +149,8 @@ function toProfile(row: StoredStyleProfile): StyleProfile {
     avoidColors: row.avoidColors,
     styleWords: row.styleWords,
     formalityLean: row.formalityLean,
+    // Records saved before the AI analysis existed have no `ai` field; keep it absent rather than inventing one.
+    ...(row.ai === undefined ? {} : { ai: row.ai }),
     updatedAt: row.updatedAt,
   };
 }

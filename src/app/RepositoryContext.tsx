@@ -2,9 +2,17 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { BackupFile, BackupSummary } from '../core/storage/backup';
 import type { OutfitRepository } from '../core/storage/outfitRepository';
 import type { PlanRepository } from '../core/storage/planRepository';
+import type { SettingsRepository } from '../core/storage/settingsRepository';
 import type { StyleProfileRepository } from '../core/storage/styleProfileRepository';
 import type { StylistFeedbackRepository } from '../core/storage/stylistFeedbackRepository';
 import type { WardrobeRepository } from '../core/storage/wardrobeRepository';
+import type { EncodedPhoto, StyleAnalysisClient } from '../core/styleAnalysis/types';
+
+/** The optional online album analysis, behind replaceable factories. */
+export interface StyleAnalysisService {
+  createClient(apiKey: string): StyleAnalysisClient;
+  encodePhoto(blob: Blob): Promise<EncodedPhoto>;
+}
 
 /** Whole-database backup operations. */
 export interface BackupService {
@@ -19,6 +27,8 @@ export interface Repositories {
   stylistFeedback: StylistFeedbackRepository;
   plans: PlanRepository;
   styleProfile: StyleProfileRepository;
+  settings: SettingsRepository;
+  styleAnalysis: StyleAnalysisService;
   backup: BackupService;
 }
 
@@ -56,4 +66,12 @@ export function usePlanRepository(): PlanRepository {
 
 export function useStyleProfileRepository(): StyleProfileRepository {
   return useRepositories().styleProfile;
+}
+
+export function useSettingsRepository(): SettingsRepository {
+  return useRepositories().settings;
+}
+
+export function useStyleAnalysisService(): StyleAnalysisService {
+  return useRepositories().styleAnalysis;
 }

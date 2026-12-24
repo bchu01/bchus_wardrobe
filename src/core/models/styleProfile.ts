@@ -85,6 +85,7 @@ const cleanList = (values: readonly string[], known: ReadonlySet<string> | undef
 /**
  * Lowercases, trims and de-duplicates every list, drops unknown values when known sets are given,
  * and keeps a color out of favorites when it is also avoided (avoid is the stronger statement).
+ * An AI analysis (`ai`) is kept and cleaned the same way; when `ai` is absent from the input it stays absent.
  */
 export function normalizeStyleProfile(
   input: Omit<StyleProfile, 'updatedAt'> & { updatedAt?: string },
@@ -101,6 +102,7 @@ export function normalizeStyleProfile(
     avoidColors,
     styleWords: cleanList(input.styleWords, options.knownStyleWords, MAX_PROFILE_STYLE_WORDS),
     formalityLean: isStyleFormality(input.formalityLean) ? input.formalityLean : null,
+    ...(input.ai === undefined ? {} : { ai: input.ai === null ? null : cleanAiStyleAnalysis(input.ai, options) }),
     updatedAt,
   };
 }
@@ -171,4 +173,134 @@ export interface AiShoppingSuggestion {
   reason: string;
   /** Owned items (real ids) it would pair with. */
   pairsWithItemIds: string[];
+}
+
+/* ---------- AI analysis limits, validation and cleanup ---------- */
+
+/** Caps on an AI analysis, so a damaged record or an over-long reply can't grow without bound. */
+export const AI_ANALYSIS_LIMITS = {
+  summary: 600,
+  styleWords: 8,
+  colors: 12,
+  keywords: 24,
+  keywordLength: 40,
+  formulas: 6,
+  formulaName: 60,
+  formulaDescription: 240,
+  pieceKeywords: 8,
+  ownedItemIds: 12,
+  shoppingList: 8,
+  suggestionName: 80,
+  suggestionReason: 240,
+  pairsWithItemIds: 12,
+  model: 100,
+} as const;
+
+/** The most photos an analysis can say it used (the album holds at most MAX_INSPIRATION_PHOTOS). */
+export const MAX_AI_PHOTO_COUNT = MAX_INSPIRATION_PHOTOS;
+
+const isStr = (value: unknown): value is string => typeof value === 'string';
+const isStrList = (value: unknown, max: number): value is string[] =>
+  Array.isArray(value) && value.length <= max && value.every(isStr);
+const isObj = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function isAiOutfitFormula(value: unknown): value is AiOutfitFormula {
+  const l = AI_ANALYSIS_LIMITS;
+  return (
+    isObj(value) &&
+    isStr(value.name) &&
+    value.name.length <= l.formulaName &&
+    isStr(value.description) &&
+    value.description.length <= l.formulaDescription &&
+    isStrList(value.pieceKeywords, l.pieceKeywords) &&
+    isStrList(value.ownedItemIds, l.ownedItemIds)
+  );
+}
+
+function isAiShoppingSuggestion(value: unknown): value is AiShoppingSuggestion {
+  const l = AI_ANALYSIS_LIMITS;
+  return (
+    isObj(value) &&
+    isStr(value.name) &&
+    value.name.length <= l.suggestionName &&
+    isStr(value.category) &&
+    (value.color === null || isStr(value.color)) &&
+    isStr(value.reason) &&
+    value.reason.length <= l.suggestionReason &&
+    isStrList(value.pairsWithItemIds, l.pairsWithItemIds)
+  );
+}
+
+/** Strict shape check (types and length caps) for a stored or backed-up AI analysis. */
+export function isAiStyleAnalysis(value: unknown): value is AiStyleAnalysis {
+  const l = AI_ANALYSIS_LIMITS;
+  return (
+    isObj(value) &&
+    isStr(value.analyzedAt) &&
+    !Number.isNaN(Date.parse(value.analyzedAt)) &&
+    isStr(value.model) &&
+    value.model.length > 0 &&
+    value.model.length <= l.model &&
+    typeof value.photoCount === 'number' &&
+    Number.isInteger(value.photoCount) &&
+    value.photoCount >= 0 &&
+    value.photoCount <= MAX_AI_PHOTO_COUNT &&
+    isStr(value.summary) &&
+    value.summary.length <= l.summary &&
+    isStrList(value.styleWords, l.styleWords) &&
+    isStrList(value.colors, l.colors) &&
+    isStrList(value.keywords, l.keywords) &&
+    (value.formalityLean === null || isStyleFormality(value.formalityLean)) &&
+    Array.isArray(value.formulas) &&
+    value.formulas.length <= l.formulas &&
+    value.formulas.every(isAiOutfitFormula) &&
+    Array.isArray(value.shoppingList) &&
+    value.shoppingList.length <= l.shoppingList &&
+    value.shoppingList.every(isAiShoppingSuggestion)
+  );
+}
+
+export interface CleanAiAnalysisOptions extends NormalizeProfileOptions {
+  /** When given, item ids outside this set are dropped (e.g. items deleted since the analysis). */
+  knownItemIds?: ReadonlySet<string>;
+}
+
+/**
+ * Copies an analysis with lists de-duplicated and, where known sets are given, unknown colors, style words and
+ * item ids dropped (a suggestion with an unknown color keeps its place with color null). Fields are copied
+ * explicitly, so extra properties never reach storage.
+ */
+export function cleanAiStyleAnalysis(ai: AiStyleAnalysis, options: CleanAiAnalysisOptions = {}): AiStyleAnalysis {
+  const l = AI_ANALYSIS_LIMITS;
+  const ids = (values: readonly string[], max: number) =>
+    [...new Set(values)].filter((id) => !options.knownItemIds || options.knownItemIds.has(id)).slice(0, max);
+  const color = (value: string | null) => {
+    if (value === null) return null;
+    const name = value.toLowerCase().trim();
+    return name.length > 0 && (!options.knownColors || options.knownColors.has(name)) ? name : null;
+  };
+  return {
+    analyzedAt: ai.analyzedAt,
+    model: ai.model,
+    photoCount: ai.photoCount,
+    summary: ai.summary.trim().slice(0, l.summary),
+    styleWords: cleanList(ai.styleWords, options.knownStyleWords, l.styleWords),
+    colors: cleanList(ai.colors, options.knownColors, l.colors),
+    keywords: cleanList(ai.keywords, undefined, l.keywords).map((k) => k.slice(0, l.keywordLength)),
+    formalityLean: isStyleFormality(ai.formalityLean) ? ai.formalityLean : null,
+    formulas: ai.formulas.slice(0, l.formulas).map((f) => ({
+      name: f.name.trim().slice(0, l.formulaName),
+      description: f.description.trim().slice(0, l.formulaDescription),
+      pieceKeywords: cleanList(f.pieceKeywords, undefined, l.pieceKeywords).map((k) => k.slice(0, l.keywordLength)),
+      ownedItemIds: ids(f.ownedItemIds, l.ownedItemIds),
+    })),
+    shoppingList: ai.shoppingList.slice(0, l.shoppingList).map((s) => ({
+      name: s.name.trim().slice(0, l.suggestionName),
+      category: s.category,
+      color: color(s.color),
+      reason: s.reason.trim().slice(0, l.suggestionReason),
+      pairsWithItemIds: ids(s.pairsWithItemIds, l.pairsWithItemIds),
+    })),
+  };
 }
