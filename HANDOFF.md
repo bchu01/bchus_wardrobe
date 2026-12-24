@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-24
 Current agent: Claude Code (Opus 5.5), desktop app
-Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore, hat/belt categories, custom colors, automatic background removal (PNG cutouts) and save-to-Photos done; hosted on GitHub Pages. In progress (2026-12-24): arrangeable outfit collage + random outfit generator (built in parallel worktree branches, to be merged). Not yet: iPhone device test. Working in small sprints, each pushed to `origin/main`.
+Project status: Phase 1 core flows built — wardrobe (add/view/edit/replace photo/delete, search/filter) and outfits (create/view/edit/duplicate/delete). Backup export/restore, hat/belt categories, custom colors, automatic background removal (PNG cutouts) and save-to-Photos done; hosted on GitHub Pages. Arrangeable outfit collage thumbnails and a rules-based outfit generator merged 2026-12-24. Not yet: iPhone device test. Working in small sprints, each pushed to `origin/main`.
 
 ## Current phase and objective
 Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits. See `PROJECT_MEMORY.md` §4 and `AGENTS.md` for the full roadmap.
@@ -26,7 +26,9 @@ Phase 1 — Essential MVP. Objective: a working wardrobe inventory, then outfits
   - `src/app/` — `App`, `AppShell` (bottom tab bar: Wardrobe, Outfits), `destinations.ts`, `RepositoryContext` (provides `wardrobe`, `outfits` repositories and `backup` service), `UpdatePrompt` (asks before activating new SW).
   - `src/components/` — `Button`, `Sheet` (native `<dialog>`), `SingleChoiceChips`/`MultiChoiceChips` (optional color swatch dots), `colorOptions`, `BlobImage` (creates + revokes object URLs).
   - `src/features/wardrobe/` — `WardrobeScreen` (grid, empty/error states), `ItemFormSheet` (add **and** edit: Take photo / Choose from library, **Remove background** switch (default on, remembered per device in localStorage; re-runs on the original so it can be undone; works for existing items), category required, layer only for layered categories, colors with swatches + "Add a color" custom field, seasons, style, tags, notes), `ItemDetailSheet` (full photo/cutout, attributes, Edit, **Save photo** (original + cutout via share sheet), delete with confirm), `hooks.ts`.
-  - `src/features/outfits/` — `OutfitsScreen` (cards with 2×2 collage, empty states incl. "Add clothing first"), `OutfitEditorSheet` (tap wardrobe tiles to add/remove, category filter, pieces grouped by slot with remove buttons, name/tags/notes), `OutfitDetailSheet` (Edit, Duplicate, Delete), `PiecesBySlot`, `hooks.ts`.
+  - `src/core/services/outfitGenerator.ts` — pure `generateOutfit(wardrobe, options, random)`: tops+bottoms core, optional mid/outer (season-weighted), shoes, hat/belt/accessory by chance; season/style filters, `excludeIds`, `lockedIds` (override filters), avoids `recent` repeats, limits clashing colors; injected RNG; typed failures.
+  - Outfit `layout?` (`{pieces:[{itemId,x,y,w,z}]}`, board fractions) — no schema bump; missing → `autoLayout` (head-to-toe flat-lay). `resolveLayout` keeps saved positions and auto-places new pieces; deleting an item removes it from layouts; backups validate/restore layouts.
+  - `src/features/outfits/` — `OutfitCollage` (3:4 flat-lay board on cards and detail), `ArrangeOutfitSheet` (drag, Smaller/Larger, Bring to front, arrow-key nudge, Reset layout, Save), `GenerateOutfitSheet` (filters, Lock, ×, Shuffle, Save → tagged `generated`), `OutfitsScreen` (cards with collage, Generate + Create header buttons, empty states incl. "Add clothing first"), `OutfitEditorSheet` (tap wardrobe tiles to add/remove, category filter, pieces grouped by slot with remove buttons, name/tags/notes), `OutfitDetailSheet` (Edit, Duplicate, Delete), `PiecesBySlot`, `hooks.ts`.
   - `src/core/storage/backup.ts` — versioned JSON backup (`format: 'wardrobe-backup', version: 1`; photos base64-embedded), strict `parseBackup` validation (types, enums, duplicate ids, item→photo and outfit→item references, newer-version message), `restoreBackup` replaces all data in one transaction (photos decoded first, so a damaged file changes nothing).
   - `src/features/backup/BackupSheet.tsx` — opened from the Wardrobe header "Backup" button (also shown on the empty state, for restoring onto a new device). Honest storage explanation, usage estimate, last-backup date (localStorage convenience only), Export (share sheet on iPhone → Save to Files; download elsewhere), **Save all photos** (shares every original → "Save Images" to Photos; disabled where multi-file share is unsupported), Restore (confirm dialog). Backups include cutouts (optional field; older backups still load).
   - `src/core/services/wardrobeFilter.ts` — pure `filterItems` (OR within a facet, AND across facets; multi-word text search), `collectFacets`, `countByCategory`.
@@ -48,13 +50,15 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - 2026-12-24: Category chips show Hats, Tops, Belts, Bottoms, Outerwear, Shoes, Accessories, Other; Layer hidden for Hats, shown for Tops. Custom colors "Teal" (CSS swatch) and "Heather" (neutral dot) added via the Add a color field.
 - 2026-12-24: Background removal on a synthetic 3000×4000 shirt-on-beige JPEG (gradient + noise + shadow): cutout preview in ~0.8 s (desktop); switch off restores the full photo, on re-cuts; saved item has original JPEG + 70 KB PNG cutout + PNG thumbnail; grid tile shows the cutout.
 - 2026-12-24: Save photo (share stubbed in-page) shared `top.jpg` + `top-cutout.png`; Save all photos shared 6 originals.
+- 2026-12-24: Generator: Generate → 2-piece look; Lock a piece + Shuffle + Save → detail opens with `generated` tag.
+- 2026-12-24: Collage: cards show the flat-lay board; Arrange collage → drag jeans + Smaller → Save → card updated and layout persisted after reload. (Synthetic non-cutout test images only.)
 - Service worker activated and controlling the page; Workbox precache holds app shell. No console errors.
 
 ## Verification (commands and results, latest 2026-12-24)
 - `npm run typecheck` → pass, no errors.
 - `npm run lint` → pass, no warnings.
-- `npm test` → 7 files, 57 tests passed (incl. v1→v2 migration, backup round-trip/validation with cutouts, auto-crop).
-- `npm run build` → success; PWA precache 17 entries (~384 KiB).
+- `npm test` → 8 files, 99 tests passed (incl. migration, backup with cutouts/layouts, auto-crop, generator, layout).
+- `npm run build` → success.
 - Offline launch: **verified in desktop browser** (server stopped). Airplane mode on iPhone: not tested.
 - Real iPhone Safari / Home Screen: **not tested** (camera capture, HEIC import, safe areas unverified on device).
 
@@ -71,8 +75,11 @@ In the in-app browser against the production build (`npm run preview`, 375×812 
 - `vite.config.ts` reads `BASE_PATH` (default `/`); manifest `start_url`/`scope` are relative (`.`). Local subpath check: `preview-pages` launch config (port 4174) — verified SW scope `/bchus_wardrobe/`, start URL and icons resolve.
 - Each sprint is committed on `main` and pushed to `origin`. `.DS_Store` is gitignored.
 
+- Collage dragging not tested with real touch on iPhone; pieces without cutouts render as rectangles that overlap.
+- Generator is random rules only (no learning from feedback); color scoring is a simple neutral/non-neutral heuristic.
+
 ## Single best next task
-**iPhone device checklist** at https://bchu01.github.io/bchus_wardrobe/ (Safari → Share → Add to Home Screen), first confirming the service worker registers (offline relaunch works). Then: camera + library import (HEIC), safe areas, standalone navigation, share-sheet export, airplane-mode launch, data after close/reopen. Remaining Phase 1 polish: optional crop/adjust.
+**iPhone device checklist** at https://bchu01.github.io/bchus_wardrobe/ (Safari → Share → Add to Home Screen), first confirming the service worker registers (offline relaunch works). Then: camera + library import (HEIC), safe areas, standalone navigation, share-sheet export, airplane-mode launch, data after close/reopen. Remaining Phase 1 polish: optional crop/adjust. Next Phase 2 features: packing lists, then wardrobe insights.
 
 ## Decisions to keep in PROJECT_MEMORY.md
 Recorded in the Decision Log this session (Dexie, vite-plugin-pwa prompt-mode, TS 6 pin, no placeholder tabs, roadmap ordering note).
